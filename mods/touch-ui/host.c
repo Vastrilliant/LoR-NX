@@ -686,6 +686,9 @@ static int on_cursor_icall(const char *name, uint64_t *r) {
 #define F_GATE_A_FLAG 0x18u
 #define F_GATE_B_FLAG1 0x70u
 #define F_GATE_B_FLAG2 0x58u
+#define K_LEVELUPUI_GET_ISENABLED 0x1E1CD30u
+#define F_BM_LEVELUP 0x48u
+#define F_LU_SELECTED 0x158u
 #define ZOOM_PER_NOTCH 0.1f
 #define PAN_PANEL_HEIGHT 720.0f
 #define PAN_SIGN_X 1.0f
@@ -714,6 +717,26 @@ static int cam_zoom_blocked(void) {
     if (!b || b[F_GATE_B_FLAG1]) return 1;
     b = singleton_of(K_GATE_B_METHOD);
     return !b || b[F_GATE_B_FLAG2];
+}
+
+static int pick_open(void) {
+    uint8_t *bm = singleton_of(K_GATE_A_METHOD);
+    uint8_t *ui = bm ? *(uint8_t **)(bm + F_BM_LEVELUP) : NULL;
+    if (!ui || ui[F_LU_SELECTED]) return 0;
+    return FN(K_LEVELUPUI_GET_ISENABLED, int, void *, void *)(ui, NULL) & 1;
+}
+
+static void pan_arm_run(uint64_t *r, int p) {
+    (void)r; (void)p;
+    uint64_t t = now_ms();
+    if (pick_open()) {
+        dm_touch_pan_arm(0);
+        s_pan_off_until_ms = t + PAN_BLOCKED_MS;
+        static int logged;
+        if (logged++ < 10) LOG("[mod touch-ui] page pick screen open: the camera pan stays off, the finger belongs to the pick");
+        return;
+    }
+    if (t >= s_pan_off_until_ms) dm_touch_pan_arm(1);
 }
 
 static void cam_pan_apply(uint8_t *cam, float ortho) {
@@ -767,7 +790,7 @@ static void on_cam_late(uint64_t *r, int p) {
     uint64_t t = now_ms();
     if (t - s_pan_check_ms >= PAN_ARM_MS) {
         s_pan_check_ms = t;
-        if (t >= s_pan_off_until_ms) dm_touch_pan_arm(1);
+        dm_mod_gate_run(r, p, pan_arm_run);
     }
     if (!notches && !dm_touch_pan_pending()) return;
     s_zoom_cam = cam;
