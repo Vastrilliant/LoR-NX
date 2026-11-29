@@ -117,7 +117,8 @@ int dm_opmode(void);
 #define K_SAME_SPOT 0.012f
 #define K_HL_ALPHA 0.4f
 #define K_LAYOUT_FILE "fullscreen_layout.txt"
-#define K_BAKE_VER 2
+#define K_BAKE_VER 3
+#define K_SCOPE_SALT 0x9e3779b9u
 #define K_BAKE_FILE "fullscreen_baked.txt"
 #define K_BAKE_SAVE_EVERY 600
 #define K_BAKE_MISS_MAX 3
@@ -805,10 +806,10 @@ static int bk_match(const bk_t *b, const rec_t *r, const par_t *pp) {
     return same4(r->oa, b->oa, 1e-5f) && same4(r->oo, b->oo, 1e-3f) && fabs(pp->act0 - b->pc[0]) < 0.5 && fabs(pp->asz - b->pc[1]) < 0.5 && fabs(pp->v0 - b->pc[2]) < 0.5 && fabs(pp->vsz - b->pc[3]) < 0.5 && fabs(pp->kp - b->pc[4]) < 0.001;
 }
 
-static void bake_record(bk_t *old, const rec_t *r, double wc, const par_t *pp, int act, int placed, int block, const float *fa, const float *fo) {
+static void bake_record(bk_t *old, uint32_t h, const rec_t *r, double wc, const par_t *pp, int act, int placed, int block, const float *fa, const float *fo) {
     bk_t e;
     memset(&e, 0, sizeof e);
-    e.h = r->kh;
+    e.h = h;
     e.wc = (float)wc;
     memcpy(e.oa, r->oa, sizeof e.oa);
     memcpy(e.oo, r->oo, sizeof e.oo);
@@ -1090,6 +1091,37 @@ static int settle_container(void *tf, rec_t *r, const cv_t *cv, double d0, doubl
 static void process_children(void *tf, const cv_t *cv, const par_t *pp, int depth);
 static int group_centred(void *tf, const cv_t *cv, const par_t *pp, int n);
 
+static const struct { const char *prefix, *scope; } k_ov_scope[] = {
+    {"c:FrontCanvas/EnemyCharacterList_Panel(Clone)[*]", "Panel_BattleSetting_Panel(Clone)"},
+};
+
+static int scope_open(void *tf, int depth, const char *scope) {
+    void *cur = tf;
+    for (int i = 0; i <= depth && cur; i++) cur = FN(K_TRANSFORM_GET_PARENT, void *, void *, const void *)(cur, NULL);
+    if (!cur || !alive(cur)) return 0;
+    int n = child_count(cur);
+    for (int i = 0; i < n; i++) {
+        void *child = child_at(cur, i);
+        if (!child) continue;
+        char name[K_SEG_MAX];
+        ascii_name(child, name, sizeof name);
+        if (!strcmp(name, scope) && active_node(child)) return 1;
+    }
+    return 0;
+}
+
+static int ov_scoped_off(void *tf, int depth, const ov_t *ov) {
+    for (size_t i = 0; i < sizeof k_ov_scope / sizeof *k_ov_scope; i++) {
+        size_t n = strlen(k_ov_scope[i].prefix);
+        if (strncmp(ov->key, k_ov_scope[i].prefix, n) || (ov->key[n] && ov->key[n] != '/')) continue;
+        if (!scope_open(tf, depth, k_ov_scope[i].scope)) return 0;
+        static int logged;
+        if (!logged++) LOG("[mod fullscreen-mode] placements under \"%s\" are not applied while \"%s\" is open", k_ov_scope[i].prefix, k_ov_scope[i].scope);
+        return 1;
+    }
+    return 0;
+}
+
 static int grp_resolve(const cv_t *cv, par_t *pp) {
     if (!pp->grp_ok) {
         pp->grp_ok = 1;
@@ -1116,7 +1148,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
     rec_sync(r, ca, co);
     r->calc = 0;
     ov_t *ov = NULL;
-    int anc = 0;
+    int anc = 0, scoped = 0;
     if (s_paths) {
         if (!r->kh || r->ph != s_par_h[depth] || r->idx != s_idx) {
             char seg[K_SEG_MAX];
@@ -1138,6 +1170,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
         s_par_h[depth + 1] = r->kh;
         slot_t *sl = slot_get(r->kh, 0);
         if (sl) { ov = sl->ov >= 0 ? &s_ov[sl->ov] : NULL; anc = sl->anc; }
+        if (ov && ov_scoped_off(tf, depth, ov)) { ov = NULL; scoped = 1; }
     }
     double c0 = r->oa[ax] * pp->dsz + r->oo[ax];
     double c1 = r->oa[2 + ax] * pp->dsz + r->oo[2 + ax];
@@ -1208,7 +1241,8 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
     }
     int span = d0 <= K_FULL_TOL && cv->design - d1 <= K_FULL_TOL;
     int bake = bake_on() && r->kh && !span;
-    bk_t *bk = bake ? bk_find(r->kh, cv->size) : NULL;
+    uint32_t bh = scoped ? r->kh ^ K_SCOPE_SALT : r->kh;
+    bk_t *bk = bake ? bk_find(bh, cv->size) : NULL;
     if (bk && bk->miss >= K_BAKE_MISS_MAX) bake = 0;
     if (bake && bk && bk_match(bk, r, pp)) {
         int bact = bk->act, bblock = bk->block;
@@ -1255,7 +1289,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
     double a0 = pp->act0 + (ca[ax] * pp->asz + co[ax]) * pp->kp;
     double a1 = pp->act0 + (ca[2 + ax] * pp->asz + co[2 + ax]) * pp->kp;
     if (act == ACT_SKIP) {
-        if (bake) bake_record(bk, r, cv->size, pp, act, 0, 1, ca, co);
+        if (bake) bake_record(bk, bh, r, cv->size, pp, act, 0, 1, ca, co);
         if (!r->logged && log_ok()) {
             char name[48];
             ascii_name(tf, name, sizeof name);
@@ -1303,7 +1337,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
     }
     int deep = act == ACT_STRETCH || act == ACT_THRU;
     int block = !deep || opaque(tf);
-    if (bake) bake_record(bk, r, cv->size, pp, act, act != ACT_THRU, block, ca, co);
+    if (bake) bake_record(bk, bh, r, cv->size, pp, act, act != ACT_THRU, block, ca, co);
     if (depth >= K_MAX_DEPTH || (block && !anc)) return;
     par_t np;
     child_par(&np, cv, pp, r, ca, co, d0, lo, hi, a0, v0, kpn);
