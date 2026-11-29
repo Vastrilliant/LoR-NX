@@ -127,7 +127,7 @@ int dm_opmode(void);
 typedef struct { float x, y; } vec2;
 typedef struct { float x, y, z; } vec3;
 typedef struct { float x, y, w, h; } rect4;
-typedef struct { void *obj, *tex; float oa[4], oo[4], aa[4], ao[4], base[4], sh; uint32_t kh; uint8_t seen, logged, vlog, keep, kind, act, cover, calc, cact; } rec_t;
+typedef struct { void *obj, *tex; float oa[4], oo[4], aa[4], ao[4], base[4], sh; uint32_t kh, ph; int idx; uint8_t seen, logged, vlog, keep, kind, act, cover, calc, cact; } rec_t;
 typedef struct { int ax; double size, design, osize, cscale; } cv_t;
 typedef struct { double des0, dsz, act0, asz, kp, v0, vsz; int grp, through, grp_ok, n; void *ptf; } par_t;
 typedef struct { float r, g, b, a; } rgba;
@@ -1118,10 +1118,22 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
     ov_t *ov = NULL;
     int anc = 0;
     if (s_paths) {
-        if (!r->kh) {
+        if (!r->kh || r->ph != s_par_h[depth] || r->idx != s_idx) {
             char seg[K_SEG_MAX];
             seg_make(tf, s_idx, seg);
-            r->kh = fnv(fnv(s_par_h[depth], "/"), seg);
+            uint32_t kh = fnv(fnv(s_par_h[depth], "/"), seg);
+            if (r->kh && kh != r->kh) {
+                if (r->kind == 1 || r->kind == 2) r->kind = 0;
+                if (log_ok()) {
+                    char name[48];
+                    ascii_name(tf, name, sizeof name);
+                    g_log_lines++;
+                    LOG("[mod fullscreen-mode]   %*s\"%s\" placement key changed (sibling %d -> %d), placements looked up again", depth * 2, "", name, r->idx, s_idx);
+                }
+            }
+            r->kh = kh;
+            r->ph = s_par_h[depth];
+            r->idx = s_idx;
         }
         s_par_h[depth + 1] = r->kh;
         slot_t *sl = slot_get(r->kh, 0);
@@ -1179,7 +1191,19 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
             g_log_lines++;
             LOG("[mod fullscreen-mode]   %*s\"%s\" scale %.2f, design %.0f..%.0f: %s", depth * 2, "", name, srel, vlo, vhi, k_act_name[sact == ACT_LEFT || sact == ACT_RIGHT || sact == ACT_CENTER ? sact : ACT_SCALED]);
         }
-        if (!fell) return;
+        if (!fell) {
+            vec3 ls = FN(K_TRANSFORM_GET_LOCALSCALE, vec3, void *, const void *)(tf, NULL);
+            if (anc && depth < K_MAX_DEPTH && ls.x > 0.0f && ls.y > 0.0f) {
+                rt_read(tf, ca, co);
+                double ar0 = pp->act0 + (ca[ax] * pp->asz + co[ax]) * pp->kp, ar1 = pp->act0 + (ca[2 + ax] * pp->asz + co[2 + ax]) * pp->kp;
+                double ap = ar0 + (ax ? pv.y : pv.x) * (ar1 - ar0);
+                par_t sp;
+                child_par(&sp, cv, pp, r, ca, co, vlo, lo, hi, ap + (ar0 - ap) * sc, v0, kpn);
+                sp.through = 1;
+                process_children(tf, cv, &sp, depth + 1);
+            }
+            return;
+        }
         g_act[ACT_SCALED]--;
     }
     int span = d0 <= K_FULL_TOL && cv->design - d1 <= K_FULL_TOL;
