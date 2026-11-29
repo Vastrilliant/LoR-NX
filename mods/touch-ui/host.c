@@ -689,6 +689,8 @@ static int on_cursor_icall(const char *name, uint64_t *r) {
 #define K_LEVELUPUI_GET_ISENABLED 0x1E1CD30u
 #define F_BM_LEVELUP 0x48u
 #define F_LU_SELECTED 0x158u
+#define F_LU_CANVAS 0x138u
+#define F_OBJECT_CACHED_PTR 0x10u
 #define ZOOM_PER_NOTCH 0.1f
 #define PAN_PANEL_HEIGHT 720.0f
 #define PAN_SIGN_X 1.0f
@@ -719,10 +721,16 @@ static int cam_zoom_blocked(void) {
     return !b || b[F_GATE_B_FLAG2];
 }
 
+static int unity_alive(const uint8_t *object) {
+    return object && *(void *const *)(object + F_OBJECT_CACHED_PTR);
+}
+
 static int pick_open(void) {
     uint8_t *bm = singleton_of(K_GATE_A_METHOD);
-    uint8_t *ui = bm ? *(uint8_t **)(bm + F_BM_LEVELUP) : NULL;
-    if (!ui || ui[F_LU_SELECTED]) return 0;
+    if (!unity_alive(bm)) return 0;
+    uint8_t *ui = *(uint8_t **)(bm + F_BM_LEVELUP);
+    if (!unity_alive(ui) || ui[F_LU_SELECTED]) return 0;
+    if (!unity_alive(*(uint8_t **)(ui + F_LU_CANVAS))) return 0;
     return FN(K_LEVELUPUI_GET_ISENABLED, int, void *, void *)(ui, NULL) & 1;
 }
 
