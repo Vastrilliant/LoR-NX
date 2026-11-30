@@ -194,6 +194,153 @@
         "offset": "0x2377d40",
         "word": "7100101f",
         "reason": "UIStoryProgressIconSlot.OnPointerEnter, at cmp w0,#4 after UIControlManager.GetInpuTypeOf (w0 = the input type, 4 = ControllerInput, returned for any event that is not a PointerEventData): the controller branch that follows calls UIStoryProgressPanel.MoveChapterTarget with the slot's chapter, which is 0 for a reception node and sends the camera to the first reception; a selection made by the game when the node is closed raises it, so w0 is turned into Default and the branch is not taken"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 23,
+        "offset": "0x20611a0",
+        "word": "6dba33ed",
+        "reason": "reception trace: UIStoryProgressPanel.MoveChapterTarget entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 24,
+        "offset": "0x2060c30",
+        "word": "a9bd7bfd",
+        "reason": "reception trace: UIStoryProgressPanel.SetSelectFirstSlot entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 25,
+        "offset": "0x2378540",
+        "word": "d10143ff",
+        "reason": "reception trace: UIStoryProgressIconSlot.ClickMainIcon entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 26,
+        "offset": "0x1bc9890",
+        "word": "a9bb7bfd",
+        "reason": "reception trace: UIControlManager.SelectSelectableForcely entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 27,
+        "offset": "0x257c180",
+        "word": "a9bc7bfd",
+        "reason": "reception trace: UIInvitationPanel.SetApplyState entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 28,
+        "offset": "0x2578900",
+        "word": "fc190fe8",
+        "reason": "reception trace: UIInvitationInfoPanel.SetShowState entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 29,
+        "offset": "0x20618e0",
+        "word": "fc1e0fe8",
+        "reason": "reception trace: UIStoryProgressPanel.SetViewPortSize entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 30,
+        "offset": "0x205ff50",
+        "word": "a9bb7bfd",
+        "reason": "reception trace: UIStoryProgressPanel.SelectedStory entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 31,
+        "offset": "0x2378f30",
+        "word": "a9bc7bfd",
+        "reason": "reception trace: UIStoryProgressIconSlot.OnPointerClickLevelIcon entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 32,
+        "offset": "0x2377930",
+        "word": "a9be7bfd",
+        "reason": "reception trace: UIStoryProgressIconSlot.SetActiveSlotOpenPanel entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 33,
+        "offset": "0x257ca50",
+        "word": "a9bc7bfd",
+        "reason": "reception trace: UIInvitationPanel.OnCancel entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 34,
+        "offset": "0x257c590",
+        "word": "a9bd7bfd",
+        "reason": "reception trace: UIInvitationPanel.SetPhaseState entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 35,
+        "offset": "0x2378e20",
+        "word": "a9be7bfd",
+        "reason": "reception trace: UIStoryProgressIconSlot.OnPointerClickOpenFrame entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 36,
+        "offset": "0x2062f80",
+        "word": "a9bd7bfd",
+        "reason": "reception trace: UIStoryProgressPanel.OnPointerClickOpenFrame entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 37,
+        "offset": "0x2377be0",
+        "word": "a9bd7bfd",
+        "reason": "reception trace: UIStoryProgressIconSlot.OnPointerEnter entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 38,
+        "offset": "0x257bf90",
+        "word": "a9be7bfd",
+        "reason": "reception trace: UIInvitationPanel.OnOpen entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 39,
+        "offset": "0x205f4c0",
+        "word": "d103c3ff",
+        "reason": "reception trace: UIStoryProgressPanel.SetStoryLine entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 40,
+        "offset": "0x2061aa0",
+        "word": "a9bd7bfd",
+        "reason": "reception trace: UIStoryProgressPanel.OnChangeFilter entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 41,
+        "offset": "0x2378200",
+        "word": "a9bd7bfd",
+        "reason": "reception trace: UIStoryProgressIconSlot.OnPointerExit entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 42,
+        "offset": "0x1bd1b20",
+        "word": "a9bd7bfd",
+        "reason": "reception trace: UICustomSelectable.OnDeselect entry, logged with its arguments"
+      },
+      {
+        "gate": "icall_resolved",
+        "param": 43,
+        "offset": "0x1bd1610",
+        "word": "a9bc7bfd",
+        "reason": "reception trace: UICustomSelectable.OnSelect entry, logged with its arguments"
       }
     ]
   }

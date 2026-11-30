@@ -1054,7 +1054,51 @@ static void on_slot_enter_type(uint64_t *r) {
     if (n_log++ < 10) LOG("[mod touch-ui] reception node %p entered by a selection: the map camera is left where it is", (void *)(uintptr_t)r[19]);
 }
 
+#define TRACE_FIRST 23
+#define TRACE_LAST 43
+
+static const char *const k_trace_names[] = {
+    "UIStoryProgressPanel.MoveChapterTarget",
+    "UIStoryProgressPanel.SetSelectFirstSlot",
+    "UIStoryProgressIconSlot.ClickMainIcon",
+    "UIControlManager.SelectSelectableForcely",
+    "UIInvitationPanel.SetApplyState",
+    "UIInvitationInfoPanel.SetShowState",
+    "UIStoryProgressPanel.SetViewPortSize",
+    "UIStoryProgressPanel.SelectedStory",
+    "UIStoryProgressIconSlot.OnPointerClickLevelIcon",
+    "UIStoryProgressIconSlot.SetActiveSlotOpenPanel",
+    "UIInvitationPanel.OnCancel",
+    "UIInvitationPanel.SetPhaseState",
+    "UIStoryProgressIconSlot.OnPointerClickOpenFrame",
+    "UIStoryProgressPanel.OnPointerClickOpenFrame",
+    "UIStoryProgressIconSlot.OnPointerEnter",
+    "UIInvitationPanel.OnOpen",
+    "UIStoryProgressPanel.SetStoryLine",
+    "UIStoryProgressPanel.OnChangeFilter",
+    "UIStoryProgressIconSlot.OnPointerExit",
+    "UICustomSelectable.OnDeselect",
+    "UICustomSelectable.OnSelect"
+};
+
+static void on_trace(uint64_t *r, int p) {
+    if (!mod_enabled() || !dm_touchscreen_mode() || !main_base() || !build_matches()) return;
+    static int n_log;
+    if (n_log >= 1500) return;
+    n_log++;
+    int i = p - TRACE_FIRST;
+    uint64_t self = r[0];
+    void *panel = NULL;
+    void *current = NULL;
+    if (i >= 0 && (i == 2 || i == 8 || i == 9 || i == 12 || i == 14 || i == 18)) {
+        panel = ptr_at((void *)(uintptr_t)self, 0x60);
+        current = ptr_at(panel, 0xC0);
+    }
+    LOG("[mod touch-ui] trace frame %llu %s x0=%#llx x1=%#llx x2=%#llx x3=%#llx panel=%p currentSlot=%p", (unsigned long long)game_frame(), k_trace_names[i], (unsigned long long)r[0], (unsigned long long)r[1], (unsigned long long)r[2], (unsigned long long)r[3], panel, current);
+}
+
 static void on_icall_resolved(uint64_t *r, int p) {
+    if (p >= TRACE_FIRST && p <= TRACE_LAST) { on_trace(r, p); return; }
     if (p == 22) { on_slot_enter_type(r); return; }
     if (p == 17) { on_trigger_click(r); return; }
     if (p == 18 || p == 19) { on_selectable_click(r); return; }
