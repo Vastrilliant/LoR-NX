@@ -1,21 +1,14 @@
-import ast
+import sys
 from pathlib import Path
 import re
 import unittest
 
 TOOLS = Path(__file__).resolve().parents[1] / 'tools'
+sys.path.insert(0, str(TOOLS))
+import dmsh_reflect
 
 
-def builder_raster():
-    tree = ast.parse((TOOLS / 'dmsh_build.py').read_text())
-    names = {'raster_facts', 'const_scalar'}
-    selected = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
-    ns = {'re': re}
-    exec(compile(ast.Module(body=selected, type_ignores=[]), str(TOOLS / 'dmsh_build.py'), 'exec'), ns)
-    return ns['raster_facts']
-
-
-RASTER = builder_raster()
+RASTER = dmsh_reflect.raster_facts
 
 TEMPLATE = '''struct main0_out { float4 gl_Position [[position]]; float2 m_5 [[user(locn0)]]; };
 struct main0_in { float3 in_attr0 [[attribute(0)]]; };
@@ -44,7 +37,9 @@ CONSTANT_Z = '''    float _41 = in.in_attr0.x;
 
 
 def vertex(body):
-    return RASTER('vs', TEMPLATE % body)
+    got = RASTER('vs', TEMPLATE % body)
+    got.pop('screen', None); got.pop('far', None)   # dmsh_fetch's varyings, not part of this test
+    return got
 
 
 class PositionFacts(unittest.TestCase):

@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import re
+import struct
 from pathlib import Path
 import tempfile
 import unittest
@@ -15,7 +16,7 @@ settings = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(settings)
 
 BOTW, WONDER = '01007EF00011E000', '010015100B514000'
-PERFORMANCE_NVN = ['DM_PRESENT_SNAP', 'DM_PSO_MTL4', 'DM_PSO_PREBUILD', 'DM_NVN_ENC_THREAD', 'DM_NVN_MSAA_CAP', 'DM_NVN_TBDR', 'DM_FPS_HOLD', 'DM_METAL_HUD']
+PERFORMANCE_NVN = ['DM_PRESENT_SNAP', 'DM_PSO_MTL4', 'DM_PSO_PREBUILD', 'DM_NVN_ENC_THREAD', 'DM_FPS_HOLD', 'DM_METAL_HUD']
 
 
 def build(gid, api, platform=None):
@@ -25,13 +26,82 @@ def build(gid, api, platform=None):
         return {s['env']: s for s in settings.build(gid, tmp, Path(tmp) / 'control.nacp')['settings']}
 
 
+def rows_with_languages(listed):   # the settings rows, by variable, of a game whose control data lists these languages
+    with tempfile.TemporaryDirectory() as tmp, patch.object(settings.nacp, 'languages', return_value=listed), patch.dict(os.environ, {'GFXAPI': 'nvn', 'DM_LANG': 'en-US'}):
+        return {s['env']: s for s in settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')['settings']}
+
+
 class LauncherSettingsTests(unittest.TestCase):
+    def test_game_language_row_offers_the_games_own_or_every_language_when_unknown(self):
+        self.assertNotIn('DM_LANG', rows_with_languages(['ja']))   # one language: nothing to pick
+        s = rows_with_languages(['en-US', 'ja'])['DM_LANG']
+        self.assertEqual((s['options'], s['note']), ([['en-US', 'American English'], ['ja', 'Japanese']], ''))
+        s = rows_with_languages([])['DM_LANG']   # no control data: a dump, a NUP without a NACP
+        self.assertEqual(s['options'], [list(l) for l in settings.nacp.LANGUAGES])
+        self.assertEqual((s['default'], s['note']), ('en-US', settings.UNKNOWN_LANGUAGES))
+
     def test_upscaling_is_opt_in_for_every_graphics_api(self):
         for api, gid in [('nvn', BOTW), ('vulkan', '0100535012974000'), ('gl', '010014E00DB56000')]:
             with self.subTest(api=api):
                 s = build(gid, api)['DM_PRESENT_UPSCALE']
                 self.assertEqual((s['kind'], s['section'], s['default']), ('choice', 'Game', 'off'))
                 self.assertEqual(s['options'], [['off', 'Standard'], ['metalfx', 'MetalFX']])
+
+    def test_hdr_is_opt_in_on_both_platforms(self):   # the host reads DM_HDR 1 and 2 (nvn_mtl.m hdr_mode, hle_vi.c); every graphics API presents through the same path
+        for platform in ('ios', 'mac'):
+            for api, gid in [('nvn', BOTW), ('vulkan', '0100535012974000'), ('gl', '010014E00DB56000')]:
+                with self.subTest(platform=platform, api=api):
+                    s = build(gid, api, platform)['DM_HDR']   # no modules: no HDR query, so no Game's HDR
+                    self.assertEqual((s['kind'], s['section'], s['default']), ('choice', 'Game', '0'))
+                    self.assertEqual(s['options'], [['0', 'Off'], ['1', 'BT.2446']])
+
+    def test_games_hdr_is_listed_only_when_main_or_an_nro_imports_the_hdr_query(self):
+        """vi-hdr: main or an NRO nro.tsv lists imports nn::vi::QueryDisplayHdrStatus, as the host's dm_game_imports reads them (nvn_mtl.m mtl_hdr_game_native)"""
+        schema = json.loads((ROOT / 'docs/launcher.schema.json').read_text(encoding='utf-8'))
+        sdr, hdr = [['0', 'Off'], ['1', 'BT.2446']], [['0', 'Off'], ['1', 'BT.2446'], ['2', "Game's HDR"]]
+        nro_rows = '# name\tsha256\tsize\tnrr\twhere\nrefused\t' + '0' * 64 + '\t0\nloop\t' + '1' * 64 + '\t4096\n'
+        for case, files, options in [
+                ('no modules', {}, sdr),
+                ('main imports it', {'main.patched.bin': module(HDR_QUERY)}, hdr),
+                ('main imports another vi call', {'main.patched.bin': module('_ZN2nn2vi11OpenDisplayEPPNS0_7DisplayEPKc')}, sdr),
+                ('main defines it', {'main.patched.bin': module(HDR_QUERY, defined=True)}, sdr),
+                ('an NRO imports it', {'main.patched.bin': module('x'), 'nro.tsv': nro_rows, 'loop.patched.bin': module(HDR_QUERY)}, hdr),
+                ('an unlisted module imports it', {'main.patched.bin': module('x'), 'subsdk0.patched.bin': module(HDR_QUERY)}, sdr)]:
+            for platform in ('ios', 'mac'):
+                with self.subTest(case=case, platform=platform), tempfile.TemporaryDirectory() as tmp, \
+                        patch.object(settings.nacp, 'languages', return_value=['en-US']), patch.dict(os.environ, {'GFXAPI': 'nvn', 'SETTINGS_PLATFORM': platform}):
+                    for name, data in files.items(): (Path(tmp) / name).write_bytes(data.encode() if isinstance(data, str) else data)
+                    listed = settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')
+                    s = {r['env']: r for r in listed['settings']}['DM_HDR']
+                    self.assertEqual(s['options'], options)
+                    self.assertEqual(conforms(listed, schema, schema), [])
+
+    def test_games_hdr_counts_the_other_programs_modules(self):   # build_ipa.sh and the NSP script's Mac app pass every program's rewritten modules
+        hdr = [['0', 'Off'], ['1', 'BT.2446'], ['2', "Game's HDR"]]
+        for case, other, options in [('its main imports it', 'main.patched.bin', hdr), ('an unlisted module of it imports it', 'subsdk0.patched.bin', hdr[:2])]:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(settings.nacp, 'languages', return_value=['en-US']), patch.dict(os.environ, {'GFXAPI': 'nvn'}):
+                first, second = Path(tmp) / 'p0', Path(tmp) / 'p1'
+                first.mkdir(); second.mkdir()
+                (first / 'main.patched.bin').write_bytes(module('x')); (second / other).write_bytes(module(HDR_QUERY))
+                listed = settings.build(BOTW, first, first / 'control.nacp', other_programs=[second])
+                self.assertEqual({r['env']: r for r in listed['settings']}['DM_HDR']['options'], options)
+
+    def test_launcher_and_host_ask_for_the_same_hdr_query(self):   # settings.py's vi-hdr and nvn_mtl.m mtl_hdr_game_native
+        prefix = '_ZN2nn2vi21QueryDisplayHdrStatus'
+        self.assertTrue(HDR_QUERY.startswith(prefix))
+        for path in ('dm/games/settings.py', 'dm/gfx/nvn/nvn_mtl.m'):
+            with self.subTest(path=path):
+                names = set(re.findall(r"""['"](_ZN2nn2vi\d+QueryDisplayHdr\w*)['"]""", (ROOT / path).read_text(encoding='utf-8')))
+                self.assertEqual(names, {prefix})
+
+    def test_a_hidden_default_falls_back_to_the_first_value_offered(self):
+        rows = 'DM_X\tchoice\ta=A?vi-hdr,b=B,c=C?vi-hdr\ta\talways\tGame\tX\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'settings.tsv').write_text(rows, encoding='utf-8')
+            with patch.object(settings, 'HERE', Path(tmp)), patch.object(settings.nacp, 'languages', return_value=['en-US']):
+                s = settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')['settings'][0]
+        self.assertEqual((s['default'], s['options']), ('b', [['b', 'B']]))
 
     def test_frame_buffering_by_graphics_api(self):
         for api, gid in [('nvn', BOTW), ('vulkan', '0100535012974000'), ('gl', '010014E00DB56000'), ('', BOTW)]:
@@ -49,7 +119,7 @@ class LauncherSettingsTests(unittest.TestCase):
         self.assertEqual(botw['DM_PSO_MTL4']['default'], '1')   # pso_mtl4 on
         self.assertEqual((wonder['DM_PRESENT_SNAP']['default'], wonder['DM_PSO_MTL4']['default']), ('0', '0'))
         self.assertEqual((botw['DM_PSO_PREBUILD']['default'], botw['DM_NVN_ENC_THREAD']['default'], botw['DM_METAL_HUD']['default']), ('1', '1', '0'))   # the host's iOS defaults
-        self.assertEqual(list(dict.fromkeys(s['section'] for s in botw.values())), ['Game', 'Controls', 'Performance', 'Memory'])
+        self.assertEqual(list(dict.fromkeys(s['section'] for s in botw.values())), ['Game', 'Controls', 'Performance'])
         self.assertNotIn('DM_FPS_HOLD', wonder)   # no frame step, as the Frame rate row
         self.assertIn('first start', botw['DM_PSO_PREBUILD']['note'])   # it runs once in the prepare step, before the first frame
 
@@ -62,9 +132,11 @@ class LauncherSettingsTests(unittest.TestCase):
     def test_iphone_switches_only_on_the_iphone(self):   # the frame-rate counter and touch feedback are the iOS front end's (front_ios.m, DmGamepad.m)
         ios, mac = build(BOTW, 'nvn'), build(BOTW, 'nvn', 'mac')
         self.assertEqual(build(BOTW, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
-        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCHSCREEN', 'DM_POINTER_MODE', 'DM_TRACKPAD_SPEED', 'DM_TOUCH_HAPTICS', 'DM_HOLD_PLUS', 'DM_DEDICATED_B', 'DM_STYLIZED_CONTROLS'})
-        self.assertFalse({'DM_RUMBLE', 'DM_RUMBLE_GAIN', 'DM_RUMBLE_MIN'} & (set(ios) | set(mac))); self.assertIn('DM_METAL_HUD', mac)
-        self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN'})   # the Mac window's Display mode (front_mac.m reads 1 or 0)
+        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_ROTATION'})
+        self.assertIn('DM_RUMBLE', mac); self.assertIn('DM_METAL_HUD', mac)
+        self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO'})   # Mac-only Display mode and NVN texture filtering
+        self.assertNotIn('DM_NVN_ANISO', build('0100535012974000', 'vulkan', 'mac'))
+        self.assertNotIn('DM_NVN_ANISO', build('010014E00DB56000', 'gl', 'mac'))
         s = mac['DM_FULLSCREEN']
         self.assertEqual((s['kind'], s['default'], s['options'], s['level']), ('choice', '0', [['0', 'Window'], ['1', 'Fullscreen']], 'basic'))
 
@@ -79,6 +151,18 @@ class LauncherSettingsTests(unittest.TestCase):
     def test_unknown_platform_is_rejected(self):
         with self.assertRaisesRegex(SystemExit, 'SETTINGS_PLATFORM must be ios or mac'):
             build(WONDER, 'nvn', 'mca')
+
+    def test_picture_shape_requires_the_rewriter_capability(self):
+        games = ('0400486024DEC000', BOTW, '01006F8002326000')
+        for gid in games:
+            self.assertNotIn('DM_SCREEN_ASPECT', build(gid, 'nvn'))
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'GFXAPI': 'nvn', 'SETTINGS_PLATFORM': 'ios'}):
+            (Path(tmp) / 'main.fixups.tsv').write_text('# SCREEN_ASPECT\t1\n', encoding='utf-8')
+            for gid in games:
+                with self.subTest(gid=gid):
+                    rows = settings.build(gid, tmp, Path(tmp) / 'control.nacp')['settings']
+                    shape = next(row for row in rows if row['env'] == 'DM_SCREEN_ASPECT')
+                    self.assertEqual(shape['default'], 'auto')
 
     def test_malformed_platform_defaults_are_rejected(self):
         for default in ('1|', '|0', '1|0|1'):
@@ -95,16 +179,15 @@ class LauncherSettingsTests(unittest.TestCase):
             listed = settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')
         rows = {s['env']: s for s in listed['settings']}
         self.assertEqual(listed['schema'], 1)
-        self.assertEqual([e for e, s in rows.items() if s.get('level') == 'basic'], ['DM_FPS_TARGET', 'DM_RENDER_SCALE', 'DM_OPMODE', 'DM_LANG'])
-        self.assertEqual(rows['DM_PSO_PREBUILD']['needs'], 'DM_PSO_MTL4=1')
+        self.assertEqual([e for e, s in rows.items() if s.get('level') == 'basic'], ['DM_FPS_TARGET', 'DM_RENDER_SCALE', 'DM_OPMODE', 'DM_LANG', 'DM_RUMBLE'])
+        self.assertEqual(rows['DM_RUMBLE_GAIN']['needs'], 'DM_RUMBLE=1')
         self.assertFalse({'level', 'needs'} & set(rows['DM_METAL_HUD']), 'a row without meta has no optional fields')
 
     def test_meta_is_strict(self):
         self.assertEqual(settings.meta('level=basic; needs=DM_RUMBLE=1', 1), {'level': 'basic', 'needs': 'DM_RUMBLE=1'})
         self.assertEqual(settings.meta('', 1), {})
-        self.assertEqual(settings.meta('unless=DM_TOUCHSCREEN=1', 1), {'unless': 'DM_TOUCHSCREEN=1'})
         for bad, why in [('colour=red', 'unknown meta key'), ('level', 'unknown meta key'), ('level=basic;level=basic', 'twice'),
-                         ('level=advanced', 'does not match'), ('needs=DM_RUMBLE', 'does not match'), ('needs=rumble=1', 'does not match'), ('unless=rumble=1', 'does not match')]:
+                         ('level=advanced', 'does not match'), ('needs=DM_RUMBLE', 'does not match'), ('needs=rumble=1', 'does not match')]:
             with self.subTest(bad=bad), self.assertRaises(SystemExit) as e:
                 settings.meta(bad, 1)
             self.assertIn(why, str(e.exception))
@@ -120,36 +203,6 @@ class LauncherSettingsTests(unittest.TestCase):
                 self.assertNotIn(key, schema['$defs']['setting']['required'], 'a meta field is optional')
                 self.assertRegex(docs, rf'- `{key}` \(optional\)')
         self.assertEqual(schema['properties']['schema']['const'], settings.SCHEMA)
-
-    def test_a_mod_setting_can_be_greyed_by_a_setting(self):
-        mod = json.loads((ROOT / 'mods/enhanced-combat-page-view/mod.json').read_text(encoding='utf-8'))
-        amount = next(st for st in mod['settings'] if st['env'] == 'DM_MOD_ECPV_DIMAMOUNT')
-        self.assertEqual(amount['greyed'], 'DM_MOD_ECPV_DIM=0')
-        schema = json.loads((ROOT / 'docs/launcher.schema.json').read_text(encoding='utf-8'))
-        self.assertRegex(amount['greyed'], schema['$defs']['setting']['properties']['greyed']['pattern'])
-        with tempfile.TemporaryDirectory() as tmp:
-            f = Path(tmp) / 'launcher_mods.json'
-            row = {'env': 'DM_MOD_ECPV_DIMAMOUNT', 'kind': 'range', 'label': 'Fade amount', 'default': '0.75', 'min': 0.0, 'max': 1.0, 'step': 0.05, 'greyed': 'DM_MOD_ECPV_DIM=0'}
-            f.write_text(json.dumps({'settings': [row]}), encoding='utf-8')
-            self.assertEqual(settings.mod_rows(f, set())[0]['greyed'], 'DM_MOD_ECPV_DIM=0')
-            f.write_text(json.dumps({'settings': [{**row, 'greyed': 'fade'}]}), encoding='utf-8')
-            with self.assertRaises(SystemExit): settings.mod_rows(f, set())
-
-    def test_a_mod_switch_can_be_forced_by_a_setting(self):
-        """mod.json launcher "forced" (touch-ui while Touchscreen Mode is on) reaches the app's list through settings.mod_rows, in the form the schema takes"""
-        mod = json.loads((ROOT / 'mods/touch-ui/mod.json').read_text(encoding='utf-8'))
-        self.assertEqual(mod['launcher']['forced'], 'DM_TOUCHSCREEN=1')
-        with tempfile.TemporaryDirectory() as tmp:
-            f = Path(tmp) / 'launcher_mods.json'
-            row = {'env': 'DM_MOD_TOUCHUI', 'kind': 'toggle', 'label': 'Touch UI', 'default': '0', 'on': '1', 'off': '0', 'forced': 'DM_TOUCHSCREEN=1'}
-            f.write_text(json.dumps({'settings': [row]}), encoding='utf-8')
-            self.assertEqual(settings.mod_rows(f, set())[0]['forced'], 'DM_TOUCHSCREEN=1')
-            f.write_text(json.dumps({'settings': [{**row, 'forced': 'touchscreen'}]}), encoding='utf-8')
-            with self.assertRaises(SystemExit): settings.mod_rows(f, set())
-            f.write_text(json.dumps({'settings': [{k: v for k, v in row.items() if k != 'forced'}]}), encoding='utf-8')
-            self.assertNotIn('forced', settings.mod_rows(f, set())[0])
-        schema = json.loads((ROOT / 'docs/launcher.schema.json').read_text(encoding='utf-8'))
-        self.assertRegex('DM_TOUCHSCREEN=1', schema['$defs']['setting']['properties']['forced']['pattern'])
 
     def test_written_lists_follow_the_schema(self):
         schema = json.loads((ROOT / 'docs/launcher.schema.json').read_text(encoding='utf-8'))
@@ -179,34 +232,22 @@ class LauncherSettingsTests(unittest.TestCase):
                 profile = type('Profile', (), {'id': BOTW, 'get': lambda self, key, default='', bad=bad: bad})()
                 with self.assertRaises(SystemExit): settings.render_base(profile)
 
-    def test_a_choice_can_describe_each_value(self):
-        """the optional 10th column gives a choice a line per value (Pointer Mode: Trackpad and Touch each describe themselves); a literal \\n is a line break"""
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / 'settings.tsv').write_text('# header\nDM_C\tchoice\ta=A,b=B\ta\talways\tGame\tC\t\t\ta=First\\n• one|b=Second\n', encoding='utf-8')
-            with patch.object(settings, 'HERE', Path(tmp)), patch.object(settings.nacp, 'languages', return_value=['en-US']):
-                row = settings.build('0100E7A019246000', tmp, Path(tmp) / 'control.nacp')['settings'][0]
-        self.assertEqual(row['option_notes'], {'a': 'First\n• one', 'b': 'Second'})
-        self.assertEqual(row['note'], '')
-        tsv = (ROOT / 'dm/games/settings.tsv').read_text(encoding='utf-8')
-        pointer = next(l for l in tsv.splitlines() if l.startswith('DM_POINTER_MODE\t')).split('\t')
-        notes = dict(p.split('=', 1) for p in pointer[9].split('|'))
-        self.assertEqual(set(notes), {'trackpad', 'touch'})
-        self.assertTrue(all('Controls:' in v for v in notes.values()) and pointer[7] == '', 'each mode has its own description; the shared note is empty')
-        schema = json.loads((ROOT / 'docs/launcher.schema.json').read_text(encoding='utf-8'))
-        self.assertIn('option_notes', schema['$defs']['setting']['properties'])
+    def test_render_scale_reaches_the_stubs_largest_scale(self):
+        """The rewriter writes a render-scale stub's largest scale as RENDER_SCALE: 1 keeps the table's range (a stub that only lowers the size), 3 raises its top (Hades II)"""
+        for value, top in (('1', 1.0), ('3', 3.0)):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(settings.nacp, 'languages', return_value=['en-US']), patch.dict(os.environ, {'GFXAPI': 'nvn'}):
+                (Path(tmp) / 'main.fixups.tsv').write_text(f'# RENDER_SCALE\t{value}\n')
+                row = {s['env']: s for s in settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')['settings']}['DM_RENDER_SCALE']
+            self.assertEqual((row['min'], row['max']), (0.5, top))
 
     def test_table_format_is_strict(self):
         good = 'DM_X\ttoggle\t-\t0\talways\tGame\tX\n'
-        for bad, why in [('DM_X\ttoggle\t-\t0\talways\tGame\tX\t\tlevel=basic\t\textra\n', 'columns'),
-                         ('DM_X\ttoggle\t-\t0\talways\tGame\tX\t\t\ton=a\n', 'belong to a choice'),
-                         ('DM_C\tchoice\ta=A,b=B\ta\talways\tGame\tC\t\t\tc=nope\n', 'never takes'),
-                         ('DM_C\tchoice\ta=A,b=B\ta\talways\tGame\tC\t\t\ta=one|a=two\n', 'twice'),
-                         ('DM_C\tchoice\ta=A,b=B\ta\talways\tGame\tC\t\t\ta\n', 'value=note'),
+        for bad, why in [('DM_X\ttoggle\t-\t0\talways\tGame\tX\t\tlevel=basic\textra\n', 'columns'),
                          ('DM_X\ttoggle\t-\t0\talways\tGame\tX\t\tneeds=DM_NOPE=1\n', 'no row sets'),
                          ('DM_Y\ttoggle\t-\t0\talways\tGame\tY\t\tneeds=DM_X=on\n', 'never takes'),
-                         ('DM_X\ttoggle\t-\t0\talways\tGame\tX\t\tunless=DM_NOPE=1\n', 'no row sets'),
-                         ('DM_Y\ttoggle\t-\t0\talways\tGame\tY\t\tunless=DM_X=on\n', 'never takes'),
                          ('DM_X\ttoggle\t-\t0\talways\tX\n', 'columns'), ('DM_X\ttoggle\t-\t0\talways\tsecret\tX\n', 'section'),
+                         ('DM_Y\tchoice\ta=A?nope,b=B\tb\talways\tGame\tY\n', 'unknown condition'),
                          ('DM_X\ttoggle\ton\t0\talways\tGame\tX\n', 'toggle values'), ('DM_X\ttoggle\t-\t2\talways\tGame\tX\n', 'defaults to 0 or 1')]:
             with self.subTest(why=why), tempfile.TemporaryDirectory() as tmp:
                 (Path(tmp) / 'settings.tsv').write_text('# header\n' + good + bad, encoding='utf-8')
@@ -214,6 +255,21 @@ class LauncherSettingsTests(unittest.TestCase):
                         patch.object(settings.nacp, 'languages', return_value=['en-US']), self.assertRaises(SystemExit) as e:
                     settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')
                 self.assertIn(why, str(e.exception))
+
+
+HDR_QUERY = '_ZN2nn2vi21QueryDisplayHdrStatusEPbPNS0_15HdrOutputFormatEPtPKNS0_7DisplayE'
+
+
+def module(symbol, defined=False):
+    """A rewritten module's image as nso_syms.dynsyms reads it: the MOD0 offset at +4, MOD0 with the dynamic table's offset, DT_STRTAB and DT_SYMTAB,
+    the null symbol and one symbol, undefined (an import) unless defined"""
+    img = bytearray(0x200)
+    struct.pack_into('<I', img, 4, 0x10)
+    img[0x10:0x14] = b'MOD0'; struct.pack_into('<i', img, 0x14, 0x40 - 0x10)
+    struct.pack_into('<qQqQqQ', img, 0x40, 5, 0x130, 6, 0x100, 0, 0)
+    struct.pack_into('<IBBHQQ', img, 0x118, 1, 0x12, 0, 1 if defined else 0, 0, 0)
+    name = symbol.encode() + b'\0'
+    return bytes(img[:0x131]) + name
 
 
 def conforms(value, node, root, at='$'):

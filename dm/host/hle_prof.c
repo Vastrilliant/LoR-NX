@@ -160,7 +160,7 @@ static void *prof_main(void *arg) {
 void dm_prof_init(void) {
     static _Atomic int once;
     if (atomic_exchange(&once, 1)) return;
-    dm_diag_late_init();
+    dm_diag_samplers_start();
     const char *e = getenv("DM_PROF_CPU");
     if (!e || !*e) return;
     char spec[1100]; snprintf(spec, sizeof spec, "%s", e);
