@@ -978,10 +978,13 @@ static int leave_hit(const dm_mouse_frame_t *f) {
     return fabsf(f->nx - LEAVE_X_FRAC) <= s_leave_half_w && fabsf(f->ny - cy) <= s_leave_half_h;
 }
 
+static void settle_step(uint64_t *r, int p);
+
 static void on_inv_update(uint64_t *r, int p) {
     if (!mod_enabled() || !dm_touchscreen_mode() || !main_base() || !build_matches()) return;
     void *panel = (void *)(uintptr_t)r[0];
     if (!panel) return;
+    settle_step(r, p);
     if (s_leave && s_leave_owner != panel) {
         s_leave = NULL;
         s_leave_owner = NULL;
@@ -1057,6 +1060,103 @@ static void on_slot_enter_type(uint64_t *r) {
 #define TRACE_FIRST 23
 #define TRACE_LAST 43
 
+#define K_INFO_SET_SHOW_STATE 0x2578900u
+#define K_STORY_SET_VIEW_PORT_SIZE 0x20618E0u
+#define F_SLOT_PANEL 0x60u
+#define F_STORY_CURRENT_SLOT 0xC0u
+#define F_INFO_STATE 0x38u
+#define APPLY_CLOSE_STATE 0xFFFFFFFFu
+#define INFO_STATE_SLOT 1
+#define INFO_STATE_STORY 5
+#define SETTLE_STEPS 2
+#define SETTLE_FIRST_DELAY 3u
+#define SETTLE_SECOND_DELAY 15u
+#define MAX_LOGGED_FLOW 40
+
+#define P_APPLY_STATE 27
+#define P_SHOW_STATE 28
+#define P_VIEW_PORT_SIZE 29
+#define P_SET_ACTIVE_OPEN_PANEL 32
+#define P_SLOT_CLICK_OPEN_FRAME 35
+
+static uint64_t s_open_frame_click;
+static void *s_open_frame_slot;
+static uint64_t s_apply_frame;
+static uint64_t s_close_frame;
+static int s_selection_empty = 1;
+static int s_settle_left;
+static void *s_info_panel;
+static void *s_story_panel;
+
+static uint64_t flow_caller(uint64_t *r) {
+    uint8_t *base = main_base();
+    return base && r[30] > (uint64_t)(uintptr_t)base ? r[30] - (uint64_t)(uintptr_t)base : r[30];
+}
+
+static void on_reception_flow(uint64_t *r, int p) {
+    static int n_log;
+    uint64_t frame = game_frame();
+    void *self = (void *)(uintptr_t)r[0];
+    if (p == P_SLOT_CLICK_OPEN_FRAME) {
+        s_open_frame_click = frame;
+        s_open_frame_slot = self;
+        return;
+    }
+    if (p == P_SET_ACTIVE_OPEN_PANEL) {
+        if (!(r[1] & 1) || s_open_frame_click != frame || self != s_open_frame_slot) return;
+        void *current = ptr_at(ptr_at(self, F_SLOT_PANEL), F_STORY_CURRENT_SLOT);
+        if (!current || current == self) return;
+        r[1] = 0;
+        if (n_log++ < MAX_LOGGED_FLOW) LOG("[mod touch-ui] reception map tap: node %p is not opened by the tap that closes node %p, the map camera stays", self, current);
+        return;
+    }
+    if (p == P_APPLY_STATE) {
+        s_apply_frame = frame;
+        if (r[1]) {
+            s_selection_empty = 0;
+            s_settle_left = 0;
+        } else if ((uint32_t)r[2] == APPLY_CLOSE_STATE) {
+            s_selection_empty = 1;
+            s_close_frame = frame;
+            s_settle_left = SETTLE_STEPS;
+        }
+        return;
+    }
+    if (p == P_SHOW_STATE) {
+        s_info_panel = self;
+        int state = (int)(uint32_t)r[1];
+        if (s_selection_empty && s_apply_frame != frame && (state == INFO_STATE_SLOT || state == INFO_STATE_STORY)) {
+            r[1] = 0;
+            if (n_log++ < MAX_LOGGED_FLOW) LOG("[mod touch-ui] reception info panel: show state %d with no node selected refused (frame %llu, main+%#llx)", state, (unsigned long long)frame, (unsigned long long)flow_caller(r));
+        }
+        return;
+    }
+    if (p == P_VIEW_PORT_SIZE) {
+        s_story_panel = self;
+        if (s_selection_empty && s_apply_frame != frame && !(r[1] & 1)) {
+            r[1] = 1;
+            if (n_log++ < MAX_LOGGED_FLOW) LOG("[mod touch-ui] reception map viewport: narrowing with no node selected refused (frame %llu, main+%#llx)", (unsigned long long)frame, (unsigned long long)flow_caller(r));
+        }
+    }
+}
+
+static void settle_run(uint64_t *r, int p) {
+    (void)r; (void)p;
+    static int n_log;
+    int before = *(volatile int *)((uintptr_t)s_info_panel + F_INFO_STATE);
+    FN(K_INFO_SET_SHOW_STATE, void, void *, int, void *, void *, void *)(s_info_panel, 0, NULL, NULL, NULL);
+    FN(K_STORY_SET_VIEW_PORT_SIZE, void, void *, int, void *)(s_story_panel, 1, NULL);
+    if (n_log++ < MAX_LOGGED_FLOW) LOG("[mod touch-ui] reception node closed %llu frames ago: info panel state was %d, closed again", (unsigned long long)(game_frame() - s_close_frame), before);
+}
+
+static void settle_step(uint64_t *r, int p) {
+    if (!s_settle_left || !s_selection_empty || !s_info_panel || !s_story_panel) return;
+    uint64_t delay = s_settle_left == SETTLE_STEPS ? SETTLE_FIRST_DELAY : SETTLE_SECOND_DELAY;
+    if (game_frame() < s_close_frame + delay) return;
+    s_settle_left--;
+    dm_mod_gate_run(r, p, settle_run);
+}
+
 static const char *const k_trace_names[] = {
     "UIStoryProgressPanel.MoveChapterTarget",
     "UIStoryProgressPanel.SetSelectFirstSlot",
@@ -1083,6 +1183,7 @@ static const char *const k_trace_names[] = {
 
 static void on_trace(uint64_t *r, int p) {
     if (!mod_enabled() || !dm_touchscreen_mode() || !main_base() || !build_matches()) return;
+    on_reception_flow(r, p);
     static int n_log;
     if (n_log >= 1500) return;
     n_log++;
