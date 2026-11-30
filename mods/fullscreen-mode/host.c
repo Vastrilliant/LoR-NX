@@ -80,6 +80,12 @@ int dm_opmode(void);
 #define K_CANVAS_GET_WORLD_CAMERA 0x34FF780u
 #define K_CANVAS_GET_SORTING_ORDER 0x34FEFF0u
 #define K_CANVAS_GET_RENDER_ORDER 0x34FEEE0u
+#define K_IMAGE_SET_TYPE 0x24D5A60u
+#define K_IMAGE_SET_FILL_METHOD 0x24E5AF0u
+#define K_IMAGE_SET_FILL_AMOUNT 0x24E5BA0u
+#define K_IMAGE_SET_FILL_ORIGIN 0x24E5CF0u
+#define K_IMAGE_TYPE_FILLED 3
+#define K_SPLIT_MAX 8
 #define F_ARRAY_LEN 0x18
 #define F_ARRAY_DATA 0x20
 #define F_SCALER_MODE 0x18
@@ -163,10 +169,10 @@ typedef struct { int exact, nr; double area, cw, ch, kx, ky; } hit_t;
 typedef struct { float x, y, z, ex, ey, ez; } bounds_t;
 typedef struct { void *tf, *rend, *cam; int have, pw, ph, calc; vec3 bp, bs, ap, as; bounds_t bb; double base[4]; } wld_t;
 
-enum { OV_AUTO, OV_LEFT, OV_CENTER, OV_RIGHT, OV_STRETCH, OV_EXPAND, OV_COUNT };
+enum { OV_AUTO, OV_LEFT, OV_CENTER, OV_RIGHT, OV_STRETCH, OV_EXPAND, OV_SPLIT, OV_COUNT };
 
-static const char *const k_ov_name[OV_COUNT] = {"auto", "left", "center", "right", "stretch", "expand"};
-static const rgba k_ov_color[OV_COUNT] = {{1.0f, 1.0f, 1.0f, K_HL_ALPHA}, {0.2f, 0.5f, 1.0f, K_HL_ALPHA}, {0.2f, 1.0f, 0.4f, K_HL_ALPHA}, {1.0f, 0.6f, 0.1f, K_HL_ALPHA}, {1.0f, 0.2f, 0.9f, K_HL_ALPHA}, {1.0f, 0.15f, 0.15f, K_HL_ALPHA}};
+static const char *const k_ov_name[OV_COUNT] = {"auto", "left", "center", "right", "stretch", "expand", "split"};
+static const rgba k_ov_color[OV_COUNT] = {{1.0f, 1.0f, 1.0f, K_HL_ALPHA}, {0.2f, 0.5f, 1.0f, K_HL_ALPHA}, {0.2f, 1.0f, 0.4f, K_HL_ALPHA}, {1.0f, 0.6f, 0.1f, K_HL_ALPHA}, {1.0f, 0.2f, 0.9f, K_HL_ALPHA}, {1.0f, 0.15f, 0.15f, K_HL_ALPHA}, {0.2f, 0.9f, 0.9f, K_HL_ALPHA}};
 
 enum { ACT_SKIP, ACT_LEFT, ACT_RIGHT, ACT_CENTER, ACT_STRETCH, ACT_COVER, ACT_THRU, ACT_SCALED, ACT_COUNT };
 
@@ -659,6 +665,7 @@ static const layout_default_t k_layout_default[] = {
     {"c:FrontCanvas/Panel_Invitation_Panel(Clone)[13]/PanelActiveController[0]/_Rect_CenterPanel[0]/_Script_StoryProgress[1]/PanelActiveController[0]", OV_STRETCH, 0.0f, 0.0f},
     {"c:FrontCanvas/Panel_Invitation_Panel(Clone)[13]/PanelActiveController[0]/_Rect_CenterPanel[0]/_Script_StoryProgress[1]", OV_STRETCH, 0.0f, 0.0f},
     {"c:FrontCanvas/Panel_Invitation_Panel(Clone)[13]/PanelActiveController[0]/_Rect_CenterPanel[0]/_Script_StoryProgress[1]/PanelActiveController[0]/Central_Panel[0]", OV_STRETCH, 0.0f, 0.0f},
+    {"c:_Canvas_UnitProfileInfoUI/_Image_LowerFrame[0]", OV_SPLIT, 0.0f, 0.0f},
 };
 
 static int ignore_builtin(void) {
@@ -987,7 +994,8 @@ static int ui_every(void) {
 static int ov_apply(int mode, double d0, double d1, const cv_t *cv, double *t0, double *t1) {
     double wc = cv->size, dw = cv->design, pad = (wc - dw) / 2.0, mid = dw / 2.0;
     switch (mode) {
-    case OV_LEFT: *t0 = d0; *t1 = d1; return ACT_LEFT;
+    case OV_LEFT:
+    case OV_SPLIT: *t0 = d0; *t1 = d1; return ACT_LEFT;
     case OV_CENTER: *t0 = d0 + pad; *t1 = d1 + pad; return ACT_CENTER;
     case OV_RIGHT: *t0 = d0 + 2.0 * pad; *t1 = d1 + 2.0 * pad; return ACT_RIGHT;
     case OV_STRETCH:
@@ -1116,6 +1124,79 @@ static int settle_container(void *tf, rec_t *r, const cv_t *cv, double d0, doubl
     *t0 = d0 + sh;
     *t1 = d1 + sh;
     return act;
+}
+
+typedef struct { void *src, *img; } split_t;
+
+static split_t s_split[K_SPLIT_MAX];
+static int s_split_n;
+
+static void split_fill(void *img, int origin) {
+    FN(K_IMAGE_SET_TYPE, void, void *, int, const void *)(img, K_IMAGE_TYPE_FILLED, NULL);
+    FN(K_IMAGE_SET_FILL_METHOD, void, void *, int, const void *)(img, 0, NULL);
+    FN(K_IMAGE_SET_FILL_ORIGIN, void, void *, int, const void *)(img, origin, NULL);
+    FN(K_IMAGE_SET_FILL_AMOUNT, void, void *, float, const void *)(img, 0.5f, NULL);
+}
+
+static void *split_find(void *tf) {
+    for (int i = 0; i < s_split_n; i++) {
+        if (s_split[i].src != tf) continue;
+        void *ctf = alive(s_split[i].img) ? FN(K_COMPONENT_GET_TRANSFORM, void *, void *, const void *)(s_split[i].img, NULL) : NULL;
+        return alive(ctf) && FN(K_TRANSFORM_GET_PARENT, void *, void *, const void *)(ctf, NULL) == tf ? ctf : NULL;
+    }
+    return NULL;
+}
+
+static void *split_make(void *tf, void *img) {
+    int n = 0;
+    for (int i = 0; i < s_split_n; i++)
+        if (s_split[i].src != tf && alive(s_split[i].img)) s_split[n++] = s_split[i];
+    s_split_n = n;
+    if (s_split_n >= K_SPLIT_MAX) {
+        static int full_logged;
+        if (!full_logged++) LOG("[mod fullscreen-mode] split table full (%d), the frame is left to the automatic layout", K_SPLIT_MAX);
+        return NULL;
+    }
+    void *cimg = FN(K_OBJECT_INSTANTIATE_PARENT, void *, void *, void *, const void *)(img, tf, NULL);
+    if (!alive(cimg)) return NULL;
+    void *ctf = FN(K_COMPONENT_GET_TRANSFORM, void *, void *, const void *)(cimg, NULL);
+    if (!alive(ctf)) return NULL;
+    for (int i = child_count(ctf) - 1; i >= 0; i--) {
+        void *c = child_at(ctf, i);
+        void *cgo = c ? FN(K_COMPONENT_GET_GAMEOBJECT, void *, void *, const void *)(c, NULL) : NULL;
+        if (alive(cgo)) FN(K_OBJECT_DESTROY, void, void *, const void *)(cgo, NULL);
+    }
+    float a[4] = {0.0f, 0.0f, 1.0f, 1.0f}, o[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    vec3 one = {1.0f, 1.0f, 1.0f};
+    rt_write_anchors(ctf, a);
+    rt_write_offsets(ctf, o);
+    FN(K_TRANSFORM_SET_LOCALSCALE, void, void *, vec3, const void *)(ctf, one, NULL);
+    split_fill(img, 0);
+    split_fill(cimg, 1);
+    s_split[s_split_n].src = tf;
+    s_split[s_split_n].img = cimg;
+    s_split_n++;
+    char name[48];
+    ascii_name(tf, name, sizeof name);
+    LOG("[mod fullscreen-mode]   \"%s\" split into a left and a right half, one for each corner", name);
+    return ctf;
+}
+
+static void *split_ready(void *tf) {
+    if (!g_image_type) return NULL;
+    void *img = FN(K_COMPONENT_GET_COMPONENT, void *, void *, void *, const void *)(tf, g_image_type, NULL);
+    if (!alive(img)) return NULL;
+    void *ctf = split_find(tf);
+    if (ctf) return ctf;
+    return active_node(tf) ? split_make(tf, img) : NULL;
+}
+
+static void split_place(void *ctf, const cv_t *cv, const par_t *pp, const rec_t *r, const float *ca, const float *co, double d0, double d1, double lo, double hi, double a0, double v0, double kpn, double shift) {
+    par_t np;
+    child_par(&np, cv, pp, r, ca, co, d0, lo, hi, a0, v0, kpn);
+    double t0 = 0.0, t1 = 0.0, g0, g1;
+    ov_apply(OV_RIGHT, d0, d1, cv, &t0, &t1);
+    place_axis(ctf, cv->ax, np.act0, np.asz, np.kp, t0 + shift, t1 + shift, &g0, &g1);
 }
 
 static void process_children(void *tf, const cv_t *cv, const par_t *pp, int depth);
@@ -1306,7 +1387,8 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
         t1 = d1 + gp;
         act = ACT_CENTER;
     }
-    int forced = ov && ov->mode != OV_AUTO;
+    void *sctf = ov && ov->mode == OV_SPLIT && cv->ax == 0 ? split_ready(tf) : NULL;
+    int forced = ov && ov->mode != OV_AUTO && (ov->mode != OV_SPLIT || sctf);
     if (forced) act = ov_apply(ov->mode, d0, d1, cv, &t0, &t1);
     if (!forced && (act == ACT_LEFT || act == ACT_RIGHT || act == ACT_CENTER)) {
         if (nchild < 0) nchild = child_count(tf);
@@ -1361,6 +1443,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
             r->keep = 1;
             g_changed++;
         }
+        if (sctf) split_place(sctf, cv, pp, r, ca, co, d0, d1, lo, hi, a0, v0, kpn, ux + pp->ushx);
     }
     if (changed && r->logged < 2 && log_ok()) {
         char name[48];
