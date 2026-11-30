@@ -55,11 +55,15 @@ static const float kSteps[] = {1.0f, 4.0f, 16.0f};
 @property (nonatomic, strong) UISegmentedControl *modes;
 @property (nonatomic, strong) UISegmentedControl *steps;
 @property (nonatomic, strong) UISwitch *select;
+@property (nonatomic, strong) UISwitch *skipInvisible;
+@property (nonatomic, strong) UISwitch *skipOther;
+@property (nonatomic) int infoIndex, infoTotal, infoPlacements, hiddenInvisible, hiddenOther;
 @property (nonatomic, strong) NSArray<UIControl *> *needsSelection;
 @property (nonatomic) BOOL hasSelection;
 + (instancetype)shared;
 - (void)show;
 - (void)updateKey:(NSString *)key mode:(int)mode index:(int)index total:(int)total placements:(int)placements how:(NSString *)how calc:(NSString *)calc;
+- (void)updateFiltersInvisible:(BOOL)inv other:(BOOL)other hiddenInvisible:(int)hi hiddenOther:(int)ho;
 @end
 
 static UIButton *panel_button(NSString *title, CGRect frame, id target, SEL action) {
@@ -73,6 +77,22 @@ static UIButton *panel_button(NSString *title, CGRect frame, id target, SEL acti
     [b setTitleColor:[UIColor colorWithWhite:1 alpha:0.3] forState:UIControlStateDisabled];
     [b addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
     return b;
+}
+
+static UISwitch *compact_switch(CGPoint center, id target, SEL action) {
+    UISwitch *s = [[UISwitch alloc] init];
+    s.transform = CGAffineTransformMakeScale(0.75, 0.75);
+    s.center = center;
+    [s addTarget:target action:action forControlEvents:UIControlEventValueChanged];
+    return s;
+}
+
+static UILabel *filter_label(NSString *text, CGRect frame) {
+    UILabel *l = [[UILabel alloc] initWithFrame:frame];
+    l.text = text;
+    l.textColor = UIColor.whiteColor;
+    l.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+    return l;
 }
 
 @implementation DmLayoutEditor
@@ -104,9 +124,14 @@ static UIButton *panel_button(NSString *title, CGRect frame, id target, SEL acti
     [self.pill addTarget:self action:@selector(openPanel) forControlEvents:UIControlEventTouchUpInside];
     [root addSubview:self.pill];
 
-    CGFloat w = 340, h = 384;
+    CGFloat w = 340, h = 404;
+    CGFloat availH = root.bounds.size.height - ins.top - ins.bottom - 16;
+    CGFloat fit = availH > 120 && availH < h ? availH / h : 1.0;
     self.panel = [[UIView alloc] initWithFrame:CGRectMake(MAX(root.bounds.size.width - ins.right - w - 12, 8), ins.top + 8, w, h)];
-    self.panel.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleBottomMargin;
+    if (fit < 1.0) {
+        self.panel.transform = CGAffineTransformMakeScale(fit, fit);
+        self.panel.center = CGPointMake(MAX(root.bounds.size.width - ins.right - 12 - w * fit / 2, 8 + w * fit / 2), ins.top + 8 + h * fit / 2);
+    } else self.panel.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleBottomMargin;
     self.panel.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.94];
     self.panel.layer.cornerRadius = 14;
     self.panel.layer.borderWidth = 1;
@@ -144,37 +169,44 @@ static UIButton *panel_button(NSString *title, CGRect frame, id target, SEL acti
     [self.panel addSubview:smaller];
     [self.panel addSubview:larger];
 
-    self.keyLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 80, w - 28, 42)];
-    self.keyLabel.numberOfLines = 3;
+    [self.panel addSubview:filter_label(@"Skip invisible", CGRectMake(14, 80, 82, 28))];
+    self.skipInvisible = compact_switch(CGPointMake(116, 94), self, @selector(filtersChanged));
+    [self.panel addSubview:self.skipInvisible];
+    [self.panel addSubview:filter_label(@"Skip other menus", CGRectMake(164, 80, 102, 28))];
+    self.skipOther = compact_switch(CGPointMake(286, 94), self, @selector(filtersChanged));
+    [self.panel addSubview:self.skipOther];
+
+    self.keyLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 112, w - 28, 30)];
+    self.keyLabel.numberOfLines = 2;
     self.keyLabel.lineBreakMode = NSLineBreakByTruncatingHead;
     self.keyLabel.textColor = UIColor.whiteColor;
     self.keyLabel.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
     [self.panel addSubview:self.keyLabel];
-    self.infoLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 124, w - 28, 16)];
+    self.infoLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 144, w - 28, 16)];
     self.infoLabel.textColor = [UIColor colorWithWhite:1 alpha:0.6];
     self.infoLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightRegular];
     [self.panel addSubview:self.infoLabel];
-    self.howLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 140, w - 28, 16)];
+    self.howLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 160, w - 28, 16)];
     self.howLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     self.howLabel.textColor = [UIColor colorWithWhite:1 alpha:0.6];
     self.howLabel.font = [UIFont systemFontOfSize:11];
     [self.panel addSubview:self.howLabel];
 
     self.modes = [[UISegmentedControl alloc] initWithItems:@[kModeTitles[0], kModeTitles[1], kModeTitles[2], kModeTitles[3], kModeTitles[4], kModeTitles[5]]];
-    self.modes.frame = CGRectMake(14, 160, w - 28, 30);
+    self.modes.frame = CGRectMake(14, 180, w - 28, 30);
     self.modes.apportionsSegmentWidthsByContent = NO;
     [self.modes setTitleTextAttributes:@{NSFontAttributeName: [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold]} forState:UIControlStateNormal];
     [self.modes addTarget:self action:@selector(modeChanged) forControlEvents:UIControlEventValueChanged];
     [self.panel addSubview:self.modes];
 
-    self.calcLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 196, w - 28, 46)];
+    self.calcLabel = [[UILabel alloc] initWithFrame:CGRectMake(14, 216, w - 28, 46)];
     self.calcLabel.numberOfLines = 3;
     self.calcLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     self.calcLabel.textColor = UIColor.whiteColor;
     self.calcLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightRegular];
     [self.panel addSubview:self.calcLabel];
 
-    CGFloat cx = 78, cy = 312, bs = 40;
+    CGFloat cx = 78, cy = 332, bs = 40;
     __weak DmLayoutEditor *weak = self;
     NSArray *dirs = @[@[@"\u2190", @(-1), @0, @(cx - bs - 4), @(cy)], @[@"\u2192", @1, @0, @(cx + bs + 4), @(cy)], @[@"\u2191", @0, @1, @(cx), @(cy - bs - 4)], @[@"\u2193", @0, @(-1), @(cx), @(cy + bs + 4)]];
     NSMutableArray *nudges = [NSMutableArray array];
@@ -198,19 +230,19 @@ static UIButton *panel_button(NSString *title, CGRect frame, id target, SEL acti
     }
 
     CGFloat rx = 158, rw = w - 14 - rx;
-    UILabel *stepLabel = [[UILabel alloc] initWithFrame:CGRectMake(rx, 248, rw, 16)];
+    UILabel *stepLabel = [[UILabel alloc] initWithFrame:CGRectMake(rx, 268, rw, 16)];
     stepLabel.text = @"Nudge step";
     stepLabel.textColor = [UIColor colorWithWhite:1 alpha:0.6];
     stepLabel.font = [UIFont systemFontOfSize:12];
     [self.panel addSubview:stepLabel];
     self.steps = [[UISegmentedControl alloc] initWithItems:@[@"1", @"4", @"16"]];
-    self.steps.frame = CGRectMake(rx, 266, rw, 30);
+    self.steps.frame = CGRectMake(rx, 286, rw, 30);
     self.steps.selectedSegmentIndex = 0;
     [self.panel addSubview:self.steps];
 
-    UIButton *reset = panel_button(@"Reset", CGRectMake(rx, 306, (rw - 8) / 2, 32), self, @selector(resetTapped));
-    UIButton *deselect = panel_button(@"Deselect", CGRectMake(rx + (rw - 8) / 2 + 8, 306, (rw - 8) / 2, 32), self, @selector(deselectTapped));
-    UIButton *save = panel_button(@"Save", CGRectMake(rx, 344, rw, 32), self, @selector(saveTapped));
+    UIButton *reset = panel_button(@"Reset", CGRectMake(rx, 326, (rw - 8) / 2, 32), self, @selector(resetTapped));
+    UIButton *deselect = panel_button(@"Deselect", CGRectMake(rx + (rw - 8) / 2 + 8, 326, (rw - 8) / 2, 32), self, @selector(deselectTapped));
+    UIButton *save = panel_button(@"Save", CGRectMake(rx, 364, rw, 32), self, @selector(saveTapped));
     save.backgroundColor = [UIColor colorWithRed:0.2 green:0.5 blue:1.0 alpha:0.6];
     [self.panel addSubview:reset];
     [self.panel addSubview:deselect];
@@ -274,6 +306,23 @@ static UIButton *panel_button(NSString *title, CGRect frame, id target, SEL acti
     dm_layout_pick(nx, ny);
 }
 
+- (void)filtersChanged { dm_layout_cmd(DM_LAYOUT_FILTER, self.skipInvisible.on ? 1 : 0, self.skipOther.on ? 1 : 0); }
+
+- (void)refreshInfo {
+    int hidden = self.hiddenInvisible + self.hiddenOther;
+    NSString *tail = hidden > 0 ? [NSString stringWithFormat:@"   skipped: %d", hidden] : @"";
+    if (self.hasSelection) self.infoLabel.text = [NSString stringWithFormat:@"%d of %d   saved set: %d%@", self.infoIndex, self.infoTotal, self.infoPlacements, tail];
+    else self.infoLabel.text = [NSString stringWithFormat:@"placements: %d%@", self.infoPlacements, tail];
+}
+
+- (void)updateFiltersInvisible:(BOOL)inv other:(BOOL)other hiddenInvisible:(int)hi hiddenOther:(int)ho {
+    self.skipInvisible.on = inv;
+    self.skipOther.on = other;
+    self.hiddenInvisible = hi;
+    self.hiddenOther = ho;
+    [self refreshInfo];
+}
+
 - (void)modeChanged { if (self.hasSelection) dm_layout_cmd(DM_LAYOUT_MODE, (float)self.modes.selectedSegmentIndex, 0); }
 - (void)smaller { dm_layout_cmd(DM_LAYOUT_STEP, -1, 0); }
 - (void)larger { dm_layout_cmd(DM_LAYOUT_STEP, 1, 0); }
@@ -283,20 +332,22 @@ static UIButton *panel_button(NSString *title, CGRect frame, id target, SEL acti
 
 - (void)updateKey:(NSString *)key mode:(int)mode index:(int)index total:(int)total placements:(int)placements how:(NSString *)how calc:(NSString *)calc {
     self.hasSelection = key.length > 0;
+    self.infoIndex = index;
+    self.infoTotal = total;
+    self.infoPlacements = placements;
     for (UIControl *c in self.needsSelection) c.enabled = self.hasSelection;
     if (self.hasSelection) {
         self.keyLabel.text = [key stringByReplacingOccurrencesOfString:@"/" withString:@" / "];
-        self.infoLabel.text = [NSString stringWithFormat:@"%d of %d   saved set: %d", index, total, placements];
         self.howLabel.text = how;
         self.calcLabel.text = calc;
         if (mode >= 0 && mode < 6) self.modes.selectedSegmentIndex = mode;
     } else {
         self.keyLabel.text = self.select.on ? @"Tap an element on the screen" : @"Turn Select on, then tap an element";
-        self.infoLabel.text = [NSString stringWithFormat:@"placements: %d", placements];
         self.howLabel.text = @"";
         self.calcLabel.text = @"";
         self.modes.selectedSegmentIndex = UISegmentedControlNoSegment;
     }
+    [self refreshInfo];
 }
 
 @end
@@ -311,4 +362,8 @@ void front_layout_state(const char *key, int mode, int index, int total, int pla
     NSString *h = how ? @(how) : @"";
     NSString *c = calc ? @(calc) : @"";
     dispatch_async(dispatch_get_main_queue(), ^{ [[DmLayoutEditor shared] updateKey:k mode:mode index:index total:total placements:placements how:h calc:c]; });
+}
+
+void front_layout_filters(int skip_invisible, int skip_other, int hidden_invisible, int hidden_other) {
+    dispatch_async(dispatch_get_main_queue(), ^{ [[DmLayoutEditor shared] updateFiltersInvisible:skip_invisible != 0 other:skip_other != 0 hiddenInvisible:hidden_invisible hiddenOther:hidden_other]; });
 }

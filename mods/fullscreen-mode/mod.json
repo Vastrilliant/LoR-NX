@@ -35,6 +35,24 @@
       "label": "Layout editor",
       "note": "Shows the Layout button in the game. Tap an element to pick it: the panel shows the offset the automatic layout gives it, and your nudge is added to that offset. Then Save.",
       "default": "0"
+    },
+    {
+      "env": "DM_MOD_FULLSCREEN_EDIT_SKIP_INVISIBLE",
+      "kind": "toggle",
+      "on": "1",
+      "off": "0",
+      "label": "Editor: skip invisible items",
+      "note": "When picking in the layout editor, ignore elements that draw nothing at that spot: fully transparent, disabled, clipped by a mask, scaled to zero or without any visible content. Can also be switched in the editor panel.",
+      "default": "1"
+    },
+    {
+      "env": "DM_MOD_FULLSCREEN_EDIT_SKIP_OTHER_MENUS",
+      "kind": "toggle",
+      "on": "1",
+      "off": "0",
+      "label": "Editor: skip other menus",
+      "note": "When picking in the layout editor, ignore elements that belong to menus you cannot see: hidden behind a solid full-screen panel, in a disabled canvas, or scene objects under an opaque menu. Can also be switched in the editor panel.",
+      "default": "1"
     }
   ],
   "game": "Library of Ruina 1.0.3",

@@ -67,6 +67,19 @@ int dm_opmode(void);
 #define K_TEXTURE_GET_HEIGHT 0x2BE39D0u
 #define K_TEX2D_WHITE 0x2BE48E0u
 #define K_OBJECT_GETTYPE 0x29B10F0u
+#define K_TRANSFORM_TRANSFORM_POINT 0x19BF340u
+#define K_TRANSFORM_INVERSE_POINT 0x19BF480u
+#define K_BEHAVIOUR_ACTIVE_ENABLED 0x19AE050u
+#define K_GRAPHIC_GET_CANVAS_RENDERER 0x24DF9B0u
+#define K_CR_GET_INHERITED_ALPHA 0x34FBE80u
+#define K_CR_GET_CULL 0x34FB500u
+#define K_CR_GET_ABS_DEPTH 0x34FB300u
+#define K_RENDERER_GET_VISIBLE 0x17FAB20u
+#define K_IMAGE_GET_FILL_CENTER 0x24E5A40u
+#define K_CANVAS_GET_RENDER_MODE 0x34FE940u
+#define K_CANVAS_GET_WORLD_CAMERA 0x34FF780u
+#define K_CANVAS_GET_SORTING_ORDER 0x34FEFF0u
+#define K_CANVAS_GET_RENDER_ORDER 0x34FEEE0u
 #define F_ARRAY_LEN 0x18
 #define F_ARRAY_DATA 0x20
 #define F_SCALER_MODE 0x18
@@ -114,10 +127,17 @@ int dm_opmode(void);
 #define K_PICK_BUDGET 4000000
 #define K_WORLD_RETRY 120
 #define K_WORLD_EPS 0.0001f
-#define K_SAME_SPOT 0.012f
+#define K_SAME_SPOT 0.03f
 #define K_HL_ALPHA 0.4f
+#define K_ANC_DEPTH K_PICK_DEPTH
+#define K_HIT_PAD 6.0
+#define K_THIN_MAX 28.0
+#define K_SCALE_ZERO 0.001
+#define K_VIS_ALPHA 0.02f
+#define K_COVER_ALPHA 0.9f
+#define K_COVER_FRAC 0.6
 #define K_LAYOUT_FILE "fullscreen_layout.txt"
-#define K_BAKE_VER 3
+#define K_BAKE_VER 4
 #define K_SCOPE_SALT 0x9e3779b9u
 #define K_BAKE_FILE "fullscreen_baked.txt"
 #define K_BAKE_SAVE_EVERY 600
@@ -128,15 +148,18 @@ int dm_opmode(void);
 typedef struct { float x, y; } vec2;
 typedef struct { float x, y, z; } vec3;
 typedef struct { float x, y, w, h; } rect4;
-typedef struct { void *obj, *tex; float oa[4], oo[4], aa[4], ao[4], base[4], sh; uint32_t kh, ph; int idx; uint8_t seen, logged, vlog, keep, kind, act, cover, calc, cact; } rec_t;
+typedef struct { void *obj, *tex; float oa[4], oo[4], aa[4], ao[4], base[4], sh; uint32_t kh, ph; int idx; uint8_t seen, logged, vlog, keep, kind, act, cover, calc, cact, xmv; } rec_t;
 typedef struct { int ax; double size, design, osize, cscale; } cv_t;
-typedef struct { double des0, dsz, act0, asz, kp, v0, vsz; int grp, through, grp_ok, n; void *ptf; } par_t;
+typedef struct { double des0, dsz, act0, asz, kp, v0, vsz; int grp, through, grp_ok, n; void *ptf; double ushx, ushy; } par_t;
 typedef struct { float r, g, b, a; } rgba;
 typedef struct { uint32_t h; float wc, oa[4], oo[4], fa[4], fo[4], pc[5]; uint8_t act, placed, block, miss; } bk_t;
-typedef struct { double x0, xs, y0, ys, kp; } pk_t;
 typedef struct { uint32_t h; uint8_t mode; float dx, dy; char key[K_KEY_MAX]; } ov_t;
 typedef struct { uint32_t h; int16_t ov; uint8_t anc; } slot_t;
-typedef struct { void *tf, *rend, *cam; uint32_t h; int depth, world; double area; char key[K_KEY_MAX]; } pick_t;
+typedef struct { void *tf, *rend, *cam; uint32_t h; int depth, world, seq, seq_end; double area, ord; uint8_t vis, oth, cover, nr; char key[K_KEY_MAX]; } pick_t;
+typedef struct { vec3 wp; double csx, csy, area, base; } pctx_t;
+typedef struct { int vis; double ord; } pres_t;
+typedef struct { int vis; float alpha; double ord; } gfx_t;
+typedef struct { int exact, nr; double area, cw, ch, kx, ky; } hit_t;
 typedef struct { float x, y, z, ex, ey, ez; } bounds_t;
 typedef struct { void *tf, *rend, *cam; int have, pw, ph, calc; vec3 bp, bs, ap, as; bounds_t bb; double base[4]; } wld_t;
 
@@ -147,22 +170,23 @@ static const rgba k_ov_color[OV_COUNT] = {{1.0f, 1.0f, 1.0f, K_HL_ALPHA}, {0.2f,
 
 enum { ACT_SKIP, ACT_LEFT, ACT_RIGHT, ACT_CENTER, ACT_STRETCH, ACT_COVER, ACT_THRU, ACT_SCALED, ACT_COUNT };
 
-static const char *const k_act_name[ACT_COUNT] = {"outside the design area, left alone", "left", "right", "centre", "stretch", "expanded to cover", "container, children placed one by one", "scaled, left alone"};
+static const char *const k_act_name[ACT_COUNT] = {"outside the design area, only your nudge applies", "left", "right", "centre", "stretch", "expanded to cover", "container, your nudge moves everything inside", "scaled, left alone"};
 
 static uint8_t *s_main;
 static int g_state, g_frame, g_next_check = K_WARMUP_FRAMES, g_attempts, g_applied, g_next_ui, g_type_tries, g_log_lines, g_ui_level = -1;
 static int g_sweep, g_start, g_starved, g_skip_inactive, s_noted_n;
 static void *s_noted[K_NOTE_CAP];
 static void *g_scaler_type, *g_layout_type, *g_scroll_type, *s_rt_klass;
+static void *g_graphic_type, *g_clip_type, *g_mask_type, *g_canvas_type;
 static rec_t s_rec[K_REC_CAP];
 static int s_rec_n, g_budget, g_changed, g_act[ACT_COUNT];
 static ov_t s_ov[K_OV_MAX];
 static slot_t s_tab[K_TAB];
 static int s_ov_n, s_paths, s_idx, s_edit = -1, s_loaded, s_pick_n, s_pick_i;
-static uint32_t s_par_h[K_MAX_DEPTH + 4], s_sel_h;
+static uint32_t s_par_h[K_ANC_DEPTH + 4], s_sel_h;
 static char s_pseg[K_PICK_DEPTH + 2][K_SEG_MAX], s_sel_key[K_KEY_MAX];
 static pick_t *s_pick;
-static int s_pick_cap, s_sel_world, s_wld_next;
+static int s_pick_cap, s_sel_world, s_wld_next, s_skip_inv = -1, s_skip_oth = -1, s_cnt_inv, s_cnt_oth;
 static double s_unit = 1.0;
 static wld_t s_wld[K_OV_MAX];
 static void *s_sel_tf, *s_sel_rend, *s_sel_cam, *s_ui_root, *s_hl_img, *s_hl_tf, *s_hl_src, *g_image_type, *g_rend_type, *g_raw_type, *g_tex_type;
@@ -204,9 +228,13 @@ static void *find_type(const char *name) {
 }
 
 static int resolve_types(void) {
-    if (g_scaler_type && g_layout_type && g_scroll_type && g_image_type && g_raw_type && g_tex_type) return 1;
+    if (g_scaler_type && g_layout_type && g_scroll_type && g_image_type && g_raw_type && g_tex_type && g_graphic_type && g_clip_type && g_mask_type && g_canvas_type) return 1;
     if (g_type_tries < K_TYPE_TRIES) {
         g_type_tries++;
+        if (!g_graphic_type) g_graphic_type = find_type("UnityEngine.UI.Graphic, UnityEngine.UI");
+        if (!g_clip_type) g_clip_type = find_type("UnityEngine.UI.RectMask2D, UnityEngine.UI");
+        if (!g_mask_type) g_mask_type = find_type("UnityEngine.UI.Mask, UnityEngine.UI");
+        if (!g_canvas_type) g_canvas_type = find_type("UnityEngine.Canvas, UnityEngine.UIModule");
         if (!g_scaler_type) g_scaler_type = find_type("UnityEngine.UI.CanvasScaler, UnityEngine.UI");
         if (!g_layout_type) g_layout_type = find_type("UnityEngine.UI.LayoutGroup, UnityEngine.UI");
         if (!g_scroll_type) g_scroll_type = find_type("UnityEngine.UI.ScrollRect, UnityEngine.UI");
@@ -216,7 +244,7 @@ static int resolve_types(void) {
             void *white = FN(K_TEX2D_WHITE, void *, const void *)(NULL);
             if (alive(white)) g_tex_type = FN(K_OBJECT_GETTYPE, void *, void *, const void *)(white, NULL);
         }
-        LOG("[mod fullscreen-mode] types: CanvasScaler %p, LayoutGroup %p, ScrollRect %p, Image %p, RawImage %p, Texture2D %p", g_scaler_type, g_layout_type, g_scroll_type, g_image_type, g_raw_type, g_tex_type);
+        LOG("[mod fullscreen-mode] types: CanvasScaler %p, LayoutGroup %p, ScrollRect %p, Image %p, RawImage %p, Texture2D %p, Graphic %p, RectMask2D %p, Mask %p, Canvas %p", g_scaler_type, g_layout_type, g_scroll_type, g_image_type, g_raw_type, g_tex_type, g_graphic_type, g_clip_type, g_mask_type, g_canvas_type);
     }
     return g_scaler_type != NULL;
 }
@@ -991,6 +1019,8 @@ static void child_par(par_t *np, const cv_t *cv, const par_t *pp, const rec_t *r
     np->grp_ok = 1;
     np->n = 0;
     np->ptf = NULL;
+    np->ushx = pp->ushx;
+    np->ushy = pp->ushy;
 }
 
 static int place_axis(void *tf, int ax, double org, double psz, double kp, double t0, double t1, double *o0, double *o1) {
@@ -1177,7 +1207,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
     double lo = fmin(c0, c1), hi = fmax(c0, c1);
     double d0 = pp->des0 + lo * pp->kp, d1 = pp->des0 + hi * pp->kp;
     if (pp->through && !ov) {
-        if (anc && depth < K_MAX_DEPTH) {
+        if (anc && depth < K_ANC_DEPTH) {
             int ty = 1 - ax;
             double tu0 = r->oa[ty] * pp->vsz + r->oo[ty], tu1 = r->oa[2 + ty] * pp->vsz + r->oo[2 + ty];
             double ta0 = pp->act0 + (ca[ax] * pp->asz + co[ax]) * pp->kp;
@@ -1203,11 +1233,11 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
         if (sact == ACT_STRETCH || sact == ACT_COVER) fell = 1;
         else {
             int mv = sact == ACT_LEFT || sact == ACT_RIGHT || sact == ACT_CENTER;
-            double base = mv ? x0 - vlo : 0.0, sh = base + (ov ? ov->dx : 0.0), dyv = ov ? ov->dy : 0.0, b0, b1;
+            double base = mv ? x0 - vlo : 0.0, sh = base + (ov ? ov->dx : 0.0) + pp->ushx, dyv = (ov ? ov->dy : 0.0) + pp->ushy, b0, b1;
             calc_set(r, 1, mv ? sact : ACT_SCALED, base, base, 0.0, 0.0);
             int changed = 0;
-            if (mv || ov) changed |= place_axis(tf, ax, pp->act0, pp->asz, pp->kp, d0 + sh, d1 + sh, &a0s, &a1s);
-            if (ov) changed |= place_axis(tf, ay, pp->v0, pp->vsz, pp->kp, v0 + dyv, v1 + dyv, &b0, &b1);
+            if (mv || ov || pp->ushx != 0.0) changed |= place_axis(tf, ax, pp->act0, pp->asz, pp->kp, d0 + sh, d1 + sh, &a0s, &a1s);
+            if (ov || pp->ushy != 0.0) changed |= place_axis(tf, ay, pp->v0, pp->vsz, pp->kp, v0 + dyv, v1 + dyv, &b0, &b1);
             if (changed) {
                 rt_read(tf, ca, co);
                 memcpy(r->aa, ca, sizeof r->aa);
@@ -1226,7 +1256,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
         }
         if (!fell) {
             vec3 ls = FN(K_TRANSFORM_GET_LOCALSCALE, vec3, void *, const void *)(tf, NULL);
-            if (anc && depth < K_MAX_DEPTH && ls.x > 0.0f && ls.y > 0.0f) {
+            if (anc && depth < K_ANC_DEPTH && ls.x > 0.0f && ls.y > 0.0f) {
                 rt_read(tf, ca, co);
                 double ar0 = pp->act0 + (ca[ax] * pp->asz + co[ax]) * pp->kp, ar1 = pp->act0 + (ca[2 + ax] * pp->asz + co[2 + ax]) * pp->kp;
                 double ap = ar0 + (ax ? pv.y : pv.x) * (ar1 - ar0);
@@ -1260,7 +1290,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
             r->keep = 1;
         }
         double ba0 = pp->act0 + (ca[ax] * pp->asz + co[ax]) * pp->kp;
-        if (depth >= K_MAX_DEPTH || (bblock && !anc)) return;
+        if ((bblock && !anc) || depth >= (anc ? K_ANC_DEPTH : K_MAX_DEPTH)) return;
         par_t bp;
         child_par(&bp, cv, pp, r, ca, co, d0, lo, hi, ba0, v0, kpn);
         bp.through = bblock;
@@ -1282,13 +1312,22 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
         if (nchild < 0) nchild = child_count(tf);
         act = settle_container(tf, r, cv, d0, d1, hi - lo, kpn, nchild, act, &t0, &t1);
     }
-    int moves = act != ACT_SKIP && act != ACT_THRU;
-    calc_set(r, moves ? 1 : 2, act, moves ? t0 - d0 : 0.0, moves ? t1 - d1 : 0.0, 0.0, 0.0);
-    if (ov && moves) { t0 += ov->dx; t1 += ov->dx; }
+    double ux = ov ? ov->dx : 0.0, uy = ov ? ov->dy : 0.0;
+    int shifted = ov || pp->ushx != 0.0 || pp->ushy != 0.0;
+    int deep = act == ACT_STRETCH || act == ACT_THRU;
+    int block = act == ACT_SKIP || !deep || opaque(tf);
+    int own = act != ACT_SKIP && act != ACT_THRU;
+    if (!own && ((act == ACT_SKIP && shifted) || (act == ACT_THRU && block && shifted) || r->xmv)) {
+        t0 = d0;
+        t1 = d1;
+        own = 1;
+    }
+    calc_set(r, 1, act, own ? t0 - d0 : 0.0, own ? t1 - d1 : 0.0, 0.0, 0.0);
+    if (own) { t0 += ux + pp->ushx; t1 += ux + pp->ushx; }
     g_act[act]++;
     double a0 = pp->act0 + (ca[ax] * pp->asz + co[ax]) * pp->kp;
     double a1 = pp->act0 + (ca[2 + ax] * pp->asz + co[2 + ax]) * pp->kp;
-    if (act == ACT_SKIP) {
+    if (act == ACT_SKIP && !own) {
         if (bake) bake_record(bk, bh, r, cv->size, pp, act, 0, 1, ca, co);
         if (!r->logged && log_ok()) {
             char name[48];
@@ -1301,19 +1340,20 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
     }
     double was0 = a0, was1 = a1;
     int changed = 0;
-    if (act != ACT_THRU) {
+    if (own) {
         changed = place_axis(tf, ax, pp->act0, pp->asz, pp->kp, t0, t1, &a0, &a1);
-        double dy = ov ? ov->dy : 0.0, b0, b1;
+        double dy = uy + pp->ushy, b0, b1;
         if (act == ACT_COVER) {
             double f = cv->size / cv->design, mid = cv->osize / 2.0;
             double y0 = mid + (v0 - mid) * f, y1 = mid + (v1 - mid) * f;
             r->base[2] = (float)(y0 - v0);
             r->base[3] = (float)(y1 - v1);
             changed |= place_axis(tf, ay, pp->v0, pp->vsz, pp->kp, y0 + dy, y1 + dy, &b0, &b1);
-        } else if (ov || r->cover) {
+        } else if (dy != 0.0 || r->cover) {
             changed |= place_axis(tf, ay, pp->v0, pp->vsz, pp->kp, v0 + dy, v1 + dy, &b0, &b1);
         }
-        r->cover = act == ACT_COVER;
+        r->cover = act == ACT_COVER || dy != 0.0;
+        r->xmv = (act == ACT_SKIP || act == ACT_THRU) && ux + pp->ushx != 0.0;
         if (changed) {
             rt_read(tf, ca, co);
             memcpy(r->aa, ca, sizeof r->aa);
@@ -1335,13 +1375,15 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
         g_log_lines++;
         LOG("[mod fullscreen-mode]   %*s\"%s\" %s: design %.0f..%.0f x %.0f..%.0f, now %.0f..%.0f", depth * 2, "", name, k_act_name[act], d0, d1, v0, v1, a0, a1);
     }
-    int deep = act == ACT_STRETCH || act == ACT_THRU;
-    int block = !deep || opaque(tf);
-    if (bake) bake_record(bk, bh, r, cv->size, pp, act, act != ACT_THRU, block, ca, co);
-    if (depth >= K_MAX_DEPTH || (block && !anc)) return;
+    if (bake) bake_record(bk, bh, r, cv->size, pp, act == ACT_SKIP ? ACT_LEFT : act, own, block, ca, co);
+    if ((block && !anc) || depth >= (anc ? K_ANC_DEPTH : K_MAX_DEPTH)) return;
     par_t np;
     child_par(&np, cv, pp, r, ca, co, d0, lo, hi, a0, v0, kpn);
     np.through = block;
+    if (act == ACT_THRU) {
+        np.ushx += ux;
+        np.ushy += uy;
+    }
     process_children(tf, cv, &np, depth + 1);
 }
 
@@ -1515,6 +1557,7 @@ static void sweep_ui(void) {
 }
 
 __attribute__((weak)) void front_layout_panel(int show) { (void)show; }
+__attribute__((weak)) void front_layout_filters(int skip_invisible, int skip_other, int hidden_invisible, int hidden_other) { (void)skip_invisible; (void)skip_other; (void)hidden_invisible; (void)hidden_other; }
 __attribute__((weak)) void front_layout_state(const char *key, int mode, int index, int total, int placements, const char *how, const char *calc) { (void)key; (void)mode; (void)index; (void)total; (void)placements; (void)how; (void)calc; }
 
 static void q_push(int kind, float a, float b) {
@@ -1547,6 +1590,9 @@ static int edit_enabled(void) {
         const char *v = getenv("DM_MOD_FULLSCREEN_EDIT");
         s_edit = v && v[0] == '1';
         if (s_edit) s_paths = 1;
+        const char *vi = getenv("DM_MOD_FULLSCREEN_EDIT_SKIP_INVISIBLE"), *vo = getenv("DM_MOD_FULLSCREEN_EDIT_SKIP_OTHER_MENUS");
+        s_skip_inv = !(vi && vi[0] == '0');
+        s_skip_oth = !(vo && vo[0] == '0');
         LOG("[mod fullscreen-mode] layout editor %s (DM_MOD_FULLSCREEN_EDIT=%s): the Layout button opens the editor window, with Select on a tap picks an element (a UI element or a scene object), the window sets its placement and nudges it, Save writes %s", s_edit ? "on" : "off", v ? v : "unset", layout_path());
     }
     return s_edit;
@@ -1823,62 +1869,198 @@ static void pick_world(float nx, float ny) {
         slot->depth = 0;
         slot->world = 1;
         slot->area = (x1 - x0) * (y1 - y0) * s_unit * s_unit;
+        slot->seq = slot->seq_end = -1;
+        slot->ord = -1e300;
+        slot->vis = FN(K_RENDERER_GET_VISIBLE, uint8_t, void *, const void *)(r, NULL) & 1;
+        slot->oth = 0;
+        slot->cover = 0;
+        slot->nr = 0;
         s_pick_n++;
     }
 }
 
 static int pick_cmp(const void *a, const void *b) {
     const pick_t *x = a, *y = b;
+    if (x->nr != y->nr) return (int)x->nr - (int)y->nr;
     if (x->area < y->area) return -1;
     if (x->area > y->area) return 1;
     return y->depth - x->depth;
 }
 
-static void pick_walk(void *tf, const cv_t *cv, const pk_t *p, int depth, uint32_t ph, double px, double py) {
-    if (depth >= K_PICK_DEPTH) return;
+static int comp_on(void *comp) {
+    return alive(comp) && (FN(K_BEHAVIOUR_ACTIVE_ENABLED, uint8_t, void *, const void *)(comp, NULL) & 1);
+}
+
+static void *comp_of(void *tf, void *type) {
+    if (!type) return NULL;
+    void *c = FN(K_COMPONENT_GET_COMPONENT, void *, void *, void *, const void *)(tf, type, NULL);
+    return alive(c) ? c : NULL;
+}
+
+static hit_t node_hit(void *tf, const pctx_t *c) {
+    hit_t r = {0, 0, 0.0, 0.0, 0.0, 1.0, 1.0};
+    rect4 rc = FN(K_RT_GET_RECT, rect4, void *, const void *)(tf, NULL);
+    if (!(rc.w >= 0.0f) || !(rc.h >= 0.0f)) return r;
+    r.kx = c->csx > 1e-6 ? lossy_scale(tf, 0) / c->csx : 1.0;
+    r.ky = c->csy > 1e-6 ? lossy_scale(tf, 1) / c->csy : 1.0;
+    r.cw = (double)rc.w * r.kx;
+    r.ch = (double)rc.h * r.ky;
+    r.area = r.cw * r.ch;
+    if (r.kx < K_SCALE_ZERO || r.ky < K_SCALE_ZERO) return r;
+    vec3 lp = FN(K_TRANSFORM_INVERSE_POINT, vec3, void *, vec3, const void *)(tf, c->wp, NULL);
+    double x0 = rc.x, x1 = (double)rc.x + rc.w, y0 = rc.y, y1 = (double)rc.y + rc.h;
+    if (lp.x >= x0 && lp.x <= x1 && lp.y >= y0 && lp.y <= y1) {
+        r.exact = 1;
+        return r;
+    }
+    if (fmin(r.cw, r.ch) < K_THIN_MAX) {
+        double px = K_HIT_PAD / r.kx, py = K_HIT_PAD / r.ky;
+        r.nr = lp.x >= x0 - px && lp.x <= x1 + px && lp.y >= y0 - py && lp.y <= y1 + py;
+    }
+    return r;
+}
+
+static gfx_t graphic_probe(void *tf, const pctx_t *c) {
+    gfx_t g = {0, 0.0f, 0.0};
+    if (!g_graphic_type) {
+        g.vis = 1;
+        g.alpha = 1.0f;
+        g.ord = c->base;
+        return g;
+    }
+    void *gr = comp_of(tf, g_graphic_type);
+    if (!gr || !comp_on(gr)) return g;
+    void *cr = FN(K_GRAPHIC_GET_CANVAS_RENDERER, void *, void *, const void *)(gr, NULL);
+    if (!alive(cr) || (FN(K_CR_GET_CULL, uint8_t, void *, const void *)(cr, NULL) & 1)) return g;
+    float a = FN(K_CR_GET_INHERITED_ALPHA, float, void *, const void *)(cr, NULL);
+    if (!(a >= K_VIS_ALPHA)) return g;
+    g.vis = 1;
+    g.alpha = a;
+    g.ord = c->base + (double)FN(K_CR_GET_ABS_DEPTH, int, void *, const void *)(cr, NULL);
+    return g;
+}
+
+static int cover_art(void *tf) {
+    void *img = comp_of(tf, g_image_type);
+    if (img) {
+        if (!(FN(K_IMAGE_GET_FILL_CENTER, uint8_t, void *, const void *)(img, NULL) & 1)) return 0;
+        void *spr = FN(K_IMAGE_GET_OVERRIDE_SPRITE, void *, void *, const void *)(img, NULL);
+        if (!alive(spr)) return 1;
+    }
+    void *tex = graphic_texture(tf);
+    int w = 0, h = 0;
+    return tex && cg_texture(tex, &w, &h);
+}
+
+static int s_seq;
+static double s_last_ord;
+
+static pres_t pick_walk(void *tf, const pctx_t *c, int depth, uint32_t ph, int clip, int off) {
+    pres_t res = {0, -1e300};
+    if (depth >= K_PICK_DEPTH) return res;
     int n = child_count(tf);
     for (int i = 0; i < n && g_budget > 0; i++) {
         void *child = child_at(tf, i);
         if (!child || child == s_hl_tf || !active_node(child)) continue;
         g_budget--;
-        float ca[4], co[4];
-        rt_read(child, ca, co);
-        double xa = p->x0 + (ca[0] * p->xs + co[0]) * p->kp, xb = p->x0 + (ca[2] * p->xs + co[2]) * p->kp;
-        double ya = p->y0 + (ca[1] * p->ys + co[1]) * p->kp, yb = p->y0 + (ca[3] * p->ys + co[3]) * p->kp;
-        double x0 = fmin(xa, xb), x1 = fmax(xa, xb), y0 = fmin(ya, yb), y1 = fmax(ya, yb);
+        int seq = s_seq++;
         seg_make(child, i, s_pseg[depth + 1]);
         uint32_t h = fnv(fnv(ph, "/"), s_pseg[depth + 1]);
-        pick_t *k = px >= x0 && px <= x1 && py >= y0 && py <= y1 && x1 - x0 > 1.0 && y1 - y0 > 1.0 ? pick_slot() : NULL;
-        if (k) {
-            size_t len = 0;
-            int ok = 1;
-            k->key[0] = 0;
-            for (int d = 0; d <= depth + 1 && ok; d++) {
-                int w = snprintf(k->key + len, sizeof k->key - len, d ? "/%s" : "%s", s_pseg[d]);
-                if (w < 0 || len + (size_t)w >= sizeof k->key) ok = 0;
-                else len += (size_t)w;
-            }
-            if (ok) {
-                k->tf = child;
-                k->rend = NULL;
-                k->cam = NULL;
-                k->h = h;
-                k->depth = depth;
-                k->world = 0;
-                k->area = (x1 - x0) * (y1 - y0);
-                s_pick_n++;
+        hit_t ht = node_hit(child, c);
+        int live = ht.kx >= K_SCALE_ZERO && ht.ky >= K_SCALE_ZERO;
+        void *cvs = comp_of(child, g_canvas_type);
+        int child_off = off || (cvs && !comp_on(cvs));
+        void *msk = comp_of(child, g_clip_type);
+        if (!msk) msk = comp_of(child, g_mask_type);
+        int masked = msk && comp_on(msk);
+        gfx_t g = live && !clip ? graphic_probe(child, c) : (gfx_t){0, 0.0f, 0.0};
+        double entry = s_last_ord;
+        if (g.vis && g.ord > s_last_ord) s_last_ord = g.ord;
+        int idx = -1;
+        if (ht.exact || ht.nr) {
+            pick_t *k = pick_slot();
+            if (k) {
+                size_t len = 0;
+                int ok = 1;
+                k->key[0] = 0;
+                for (int d = 0; d <= depth + 1 && ok; d++) {
+                    int w = snprintf(k->key + len, sizeof k->key - len, d ? "/%s" : "%s", s_pseg[d]);
+                    if (w < 0 || len + (size_t)w >= sizeof k->key) ok = 0;
+                    else len += (size_t)w;
+                }
+                if (ok) {
+                    k->tf = child;
+                    k->rend = NULL;
+                    k->cam = NULL;
+                    k->h = h;
+                    k->depth = depth;
+                    k->world = 0;
+                    k->area = ht.area;
+                    k->seq = seq;
+                    k->seq_end = seq + 1;
+                    k->ord = entry;
+                    k->vis = 0;
+                    k->oth = 0;
+                    k->cover = 0;
+                    k->nr = ht.exact ? 0 : 1;
+                    idx = s_pick_n++;
+                }
             }
         }
-        pk_t np = {xa < xb ? xa : xb, ((double)ca[2] - ca[0]) * p->xs + ((double)co[2] - co[0]), ya < yb ? ya : yb, ((double)ca[3] - ca[1]) * p->ys + ((double)co[3] - co[1]), 1.0};
-        double sc = lossy_scale(child, cv->ax);
-        np.kp = cv->cscale > 1e-6 && sc > 1e-6 ? sc / cv->cscale : 1.0;
-        if (ca[0] > ca[2] || ca[1] > ca[3]) { np.x0 = xa; np.y0 = ya; }
-        pick_walk(child, cv, &np, depth + 1, h, px, py);
+        pres_t sub = pick_walk(child, c, depth + 1, h, clip || (masked && !ht.exact), child_off);
+        int svis = live && !clip && (g.vis || sub.vis);
+        double sord = g.vis ? g.ord : entry;
+        if (sub.vis && sub.ord > sord) sord = sub.ord;
+        if (idx >= 0) {
+            pick_t *k = &s_pick[idx];
+            k->seq_end = s_seq;
+            k->ord = sord;
+            k->vis = (uint8_t)svis;
+            k->oth = (uint8_t)child_off;
+            k->cover = (uint8_t)(ht.exact && g.vis && g.alpha >= K_COVER_ALPHA && ht.area >= K_COVER_FRAC * c->area && cover_art(child));
+        }
+        if (svis) {
+            res.vis = 1;
+            if (sord > res.ord) res.ord = sord;
+        }
     }
+    return res;
+}
+
+static void pick_filter(void) {
+    int nc = 0;
+    for (int i = 0; i < s_pick_n; i++)
+        if (s_pick[i].cover && s_pick[i].vis && !s_pick[i].oth) nc++;
+    if (nc)
+        for (int i = 0; i < s_pick_n; i++) {
+            pick_t *p = &s_pick[i];
+            if (p->oth) continue;
+            for (int j = 0; j < s_pick_n; j++) {
+                const pick_t *o = &s_pick[j];
+                if (j == i || !o->cover || !o->vis || o->oth) continue;
+                if (p->world) { p->oth = 1; break; }
+                if ((p->seq <= o->seq && o->seq < p->seq_end) || (o->seq <= p->seq && p->seq < o->seq_end)) continue;
+                if (o->ord > p->ord) { p->oth = 1; break; }
+            }
+        }
+    s_cnt_inv = s_cnt_oth = 0;
+    int w = 0;
+    for (int i = 0; i < s_pick_n; i++) {
+        int skip_inv = s_skip_inv && !s_pick[i].vis, skip_oth = s_skip_oth && s_pick[i].oth;
+        if (skip_inv || skip_oth) {
+            if (skip_inv) s_cnt_inv++;
+            else s_cnt_oth++;
+            continue;
+        }
+        if (w != i) memcpy(&s_pick[w], &s_pick[i], sizeof s_pick[w]);
+        w++;
+    }
+    s_pick_n = w;
 }
 
 static int pick_scan(float nx, float ny) {
     s_pick_n = 0;
+    s_cnt_inv = s_cnt_oth = 0;
     if (!resolve_types()) return 0;
     int sw = FN(K_SCREEN_GET_WIDTH, int, const void *)(NULL), sh = FN(K_SCREEN_GET_HEIGHT, int, const void *)(NULL);
     if (sw <= 0 || sh <= 0) return 0;
@@ -1887,6 +2069,7 @@ static int pick_scan(float nx, float ny) {
     uint64_t n = arr ? *(const uint64_t *)((uintptr_t)arr + F_ARRAY_LEN) : 0;
     g_budget = K_PICK_BUDGET;
     s_unit = 1.0;
+    s_seq = 0;
     int unit_set = 0;
     for (uint64_t i = 0; i < n; i++) {
         void *sc = *(void *const *)((uintptr_t)arr + F_ARRAY_DATA + 8 * i);
@@ -1902,10 +2085,29 @@ static int pick_scan(float nx, float ny) {
         canvas_root(go, s_pseg[0]);
         s_ui_root = tf;
         if (!unit_set) { s_unit = hc / sh; unit_set = 1; }
-        pk_t root = {0.0, wc, 0.0, hc, 1.0};
-        pick_walk(tf, &cv, &root, 0, fnv(2166136261u, s_pseg[0]), (double)nx * wc, (1.0 - (double)ny) * hc);
+        rect4 rr = FN(K_RT_GET_RECT, rect4, void *, const void *)(tf, NULL);
+        vec3 lp = {rr.x + nx * rr.w, rr.y + (1.0f - ny) * rr.h, 0.0f};
+        pctx_t ctx;
+        ctx.wp = FN(K_TRANSFORM_TRANSFORM_POINT, vec3, void *, vec3, const void *)(tf, lp, NULL);
+        ctx.csx = lossy_scale(tf, 0);
+        ctx.csy = lossy_scale(tf, 1);
+        ctx.area = wc * hc;
+        ctx.base = 0.0;
+        int off = 0;
+        void *cvs = comp_of(sc, g_canvas_type);
+        if (cvs) {
+            off = !comp_on(cvs);
+            if (FN(K_CANVAS_GET_RENDER_MODE, int, void *, const void *)(cvs, NULL) == 1) {
+                void *cam = FN(K_CANVAS_GET_WORLD_CAMERA, void *, void *, const void *)(cvs, NULL);
+                if (alive(cam) && (!comp_on(cam) || alive(FN(K_CAMERA_GET_TEXTURE, void *, void *, const void *)(cam, NULL)))) off = 1;
+            }
+            ctx.base = (double)FN(K_CANVAS_GET_SORTING_ORDER, int, void *, const void *)(cvs, NULL) * 1e9 + (double)FN(K_CANVAS_GET_RENDER_ORDER, int, void *, const void *)(cvs, NULL) * 1e6;
+        }
+        s_last_ord = ctx.base;
+        pick_walk(tf, &ctx, 0, fnv(2166136261u, s_pseg[0]), 0, off);
     }
     pick_world(nx, ny);
+    pick_filter();
     if (s_pick_n > 1) qsort(s_pick, (size_t)s_pick_n, sizeof s_pick[0], pick_cmp);
     return s_pick_n;
 }
@@ -2066,6 +2268,7 @@ static void push_state(void) {
     if (s_sel_tf) calc_text(s_how, sizeof s_how, s_calc, sizeof s_calc);
     else s_how[0] = s_calc[0] = 0;
     front_layout_state(s_sel_tf ? s_sel_key : "", o ? o->mode : OV_AUTO, s_pick_i + 1, s_pick_n, ov_live(), s_how, s_calc);
+    front_layout_filters(s_skip_inv, s_skip_oth, s_cnt_inv, s_cnt_oth);
 }
 
 static void edit_refresh(void) {
@@ -2100,9 +2303,10 @@ static void sel_tidy(ov_t *o) {
 static void edit_tap(float nx, float ny) {
     int n = pick_scan(nx, ny);
     if (n <= 0) {
-        LOG("[mod fullscreen-mode] edit: nothing found at %.3f, %.3f", nx, ny);
+        LOG("[mod fullscreen-mode] edit: nothing found at %.3f, %.3f (%d invisible and %d from other menus skipped)", nx, ny, s_cnt_inv, s_cnt_oth);
         sel_clear();
-        s_last_nx = -1.0f;
+        if (s_cnt_inv + s_cnt_oth > 0) { s_last_nx = nx; s_last_ny = ny; }
+        else s_last_nx = -1.0f;
         return;
     }
     int idx = 0;
@@ -2116,8 +2320,30 @@ static void edit_tap(float nx, float ny) {
     sel_set(&s_pick[idx]);
 }
 
+static void edit_rescan(void) {
+    if (s_last_nx < 0.0f) return;
+    uint32_t keep = s_sel_h;
+    int n = pick_scan(s_last_nx, s_last_ny);
+    if (n <= 0) {
+        sel_clear();
+        return;
+    }
+    int idx = 0;
+    for (int i = 0; i < n; i++)
+        if (s_pick[i].h == keep) { idx = i; break; }
+    s_pick_i = idx;
+    sel_set(&s_pick[idx]);
+}
+
 static void edit_exec(const fs_cmd_t *c) {
     if (c->kind == 0) { edit_tap(c->a, c->b); return; }
+    if (c->kind == DM_LAYOUT_FILTER) {
+        s_skip_inv = c->a != 0.0f;
+        s_skip_oth = c->b != 0.0f;
+        LOG("[mod fullscreen-mode] edit: skip invisible %s, skip other menus %s", s_skip_inv ? "on" : "off", s_skip_oth ? "on" : "off");
+        edit_rescan();
+        return;
+    }
     if (c->kind == DM_LAYOUT_SAVE) { layout_save(); return; }
     if (c->kind == DM_LAYOUT_DESELECT) { sel_clear(); return; }
     if (!s_sel_tf) return;
