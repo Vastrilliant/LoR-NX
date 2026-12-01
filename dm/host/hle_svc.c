@@ -715,34 +715,6 @@ static void alias_zero(uint64_t p, uint64_t q) {
 }
 // Initialize holes using the OLD commit bitmap. Fresh anonymous host pages stay
 // lazy; after any exposure, even an untouched 4 KiB sibling may hold stale bytes.
-static int guest_release(uintptr_t lo, uintptr_t hi, int alias) {
-    if (g_gf_n) {
-        if (mprotect((void *)lo, hi - lo, PROT_NONE)) die("guest_release mprotect %#lx+%#lx errno=%d", (unsigned long)lo, (unsigned long)(hi - lo), errno);
-        if (g_gf_punch && !alias) guest_file_punch(lo, hi);
-        else if (g_gf_punch) { size_t pg = (size_t)getpagesize(); for (uint64_t h = (lo - (uintptr_t)g_alias) / pg, e = (hi - (uintptr_t)g_alias) / pg; h < e; h++) g_alias_rel[h >> 6] |= UINT64_C(1) << (h & 63); }
-        return 0;
-    }
-    if (!g_release_remap) {
-        if (mprotect((void *)lo, hi - lo, PROT_NONE)) die("guest_release mprotect %#lx+%#lx errno=%d", (unsigned long)lo, (unsigned long)(hi - lo), errno);
-        (void)madvise((void *)lo, hi - lo, MADV_FREE);
-        return 0;
-    }
-    if (mmap((void *)lo, hi - lo, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) != MAP_FAILED) return 1;
-    static _Atomic int nred; if (atomic_fetch_add(&nred, 1) < 8) LOG("[RED] guest memory %#lx+%#lx not given back (errno %d): it stays resident", (unsigned long)lo, (unsigned long)(hi - lo), errno);
-    if (mprotect((void *)lo, hi - lo, PROT_NONE)) die("guest_release mprotect %#lx+%#lx errno=%d", (unsigned long)lo, (unsigned long)(hi - lo), errno);
-    return 0;
-}
-static void guest_zero(uint8_t *a, uint64_t n) {
-    for (uint8_t *e = a + n; a < e; a += 4096) {
-        uint64_t w[8], any = 0;
-        for (size_t i = 0; !any && i < 4096; i += sizeof w) { memcpy(w, a + i, sizeof w); any = w[0] | w[1] | w[2] | w[3] | w[4] | w[5] | w[6] | w[7]; }
-        if (any) memset(a, 0, 4096);
-    }
-}
-static void alias_zero(uint64_t p, uint64_t q) {
-    if (g_gf_n) guest_zero(g_alias + (p << 12), (q - p) << 12);
-    else memset(g_alias + (p << 12), 0, (q - p) << 12);
-}
 static void alias_initialize(uint64_t off, size_t size) {
     size_t pg = (size_t)getpagesize(), ratio = pg >> 12;
     uint64_t end = (off + size) >> 12;
@@ -1403,11 +1375,6 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
             if ((mhi - hi) / 4096 != (uint64_t)alias_unmapped(hi - (uintptr_t)g_alias, mhi - hi)) mhi -= pg;
         }
         if (changed && mhi > mlo) {
-||||||| 5474c6f3
-            if (mprotect((void *)mlo, mhi - mlo, commit ? PROT_READ | PROT_WRITE : PROT_NONE))
-                die("SVC %#x mprotect %p+%#zx errno=%d", num, (void *)a, size, errno);
-            if (commit) dm_guest_write_prepare((void *)mlo, mhi - mlo);
-            else (void)madvise((void *)mlo, mhi - mlo, MADV_FREE);
             if (commit) {
                 if (mprotect((void *)mlo, mhi - mlo, PROT_READ | PROT_WRITE))
                     die("SVC %#x mprotect %p+%#zx errno=%d", num, (void *)a, size, errno);
