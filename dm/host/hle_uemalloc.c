@@ -167,8 +167,11 @@ static struct {
 static const char *g_what;
 
 // Observation gate OBS_UE_MALLOC, on the cut constructor call: the object in the register the gate number's upper bits name (x0), before anything calls it
+static void **g_pub_obj;
+static void ***g_pub_got;
 static void obj_made(uint64_t *regs, int param) {
     *(void **)(uintptr_t)regs[param] = g_vtable.slots;
+    if (g_pub_obj) { *g_pub_obj = (void *)(uintptr_t)regs[param]; **g_pub_got = (void **)g_pub_obj; }
     static int once; if (!once++) LOG("%s: Unreal's allocator (FMallocBinned3 at %#llx) runs on a host malloc zone", g_what, (unsigned long long)regs[param]);
 }
 
@@ -213,6 +216,7 @@ void dm_ue_malloc_install(void) {
             if (!gate_obs_present(OBS_UE_MALLOC)) { LOG("[RED] main: the fixups name Unreal's FMallocBinned3 but main has no allocator gate: the allocator would have no vtable"); return; }
             static char what[64]; snprintf(what, sizeof what, "main %.8s", m->build_id);
             fill(b + m->ue_malloc_vt, L, what);
+            if (m->ue_malloc_pub_obj && m->ue_malloc_pub_got) { g_pub_obj = (void **)(b + m->ue_malloc_pub_obj); g_pub_got = *(void ****)(b + m->ue_malloc_pub_got); }
             gate_obs_set(OBS_UE_MALLOC, obj_made);
             return;
         }
