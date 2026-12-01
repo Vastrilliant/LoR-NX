@@ -20,9 +20,21 @@ import sys
 MAGIC = 'DMMSLID1'
 
 
+def packed(root, sub):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import shader_lib
+    src = shader_lib.view(Path(root) / sub)
+    return (shader_lib, src) if str(src).endswith('.img') else (None, None)
+
+
 def listing(root, sub, skip=()):
     """[(path relative to root, size)] of the files shipped under root/sub, sorted"""
     base = Path(root) / sub
+    lib, src = packed(root, sub)
+    if lib:
+        rows = [(f'{sub}/{p.name}', p.stat().st_size) for p in src.iterdir() if lib.is_app_file(p.name, skip)]
+        if not rows: raise SystemExit(f'msl_id: no files under {src}')
+        return sorted(rows)
     if not base.is_dir(): raise SystemExit(f'msl_id: no shader library folder {base}')
     rows = []
     for d, dirs, files in os.walk(base):
@@ -39,7 +51,8 @@ def identity(root, sub, skip=()):
     rows = listing(root, sub, skip)
     h = hashlib.sha256()
     for rel, size in rows: h.update(f'{rel}\0{size}\n'.encode())
-    stamp = Path(root) / sub / 'inputs.tsv'
+    lib, src = packed(root, sub)
+    stamp = src / 'inputs.tsv' if lib else Path(root) / sub / 'inputs.tsv'
     if stamp.is_file(): h.update(stamp.read_bytes())
     return f'{MAGIC} files={len(rows)} bytes={sum(s for _, s in rows)} tree={h.hexdigest()[:16]}', rows
 
@@ -49,9 +62,12 @@ def stage(root, sub, out, skip=()):
     dest = Path(out) / 'msl'
     if dest.exists(): shutil.rmtree(dest)
     link = True
+    lib, image = packed(root, sub)
     for rel, _ in rows:
         src, dst = Path(root) / rel, dest / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
+        if lib:
+            dst.write_bytes((image / rel.split('/', 1)[1]).read_bytes()); continue
         if link:
             try: os.link(src, dst); continue
             except OSError: link = False   # another volume, or one without hard links: copy from here on
