@@ -1,5 +1,11 @@
 // Virtual gamepad (Nintendo button positions) + physical controllers (GameController), handed to the host through dm_input_set and dm_pad_set_player (hle_hid.c, bit layout in dm_input.h).
-//   Two layouts, three in handheld mode, picked in the in-game menu (GameMenu.swift) that the menu button at the top centre (a gear) opens; the choice is kept in NSUserDefaults (each game is its own app, so per game); the first launch uses the game profile's pad_layout (DM_GAME_PAD_LAYOUT).
+//   Swipe is the layout in use: the swipe gamepad of GesturePad.swift over the whole controls area (swipes are the D-pad, a tap is A, a hold is B; L, R, ZL, ZR, X, Y, − and + are outlined buttons, with toggles for the right stick and for repeating swipes),
+//     placed by the launcher's layout editor (Launcher.swift, GestureLayoutEditor.swift). It presses through dm_gesture_button / dm_gesture_stick, below. It starts every launch and is not offered a rival: the 2D, 3D and Tap layouts below stay in the code, reachable only through dm_pad_layout_set.
+//   The menu button at the top centre (a gear) opens the in-game menu (GameMenu.swift); a touch on it reaches it through the swipe view's passthrough rectangle unless a swipe control sits there.
+//   Touchscreen Mode (DM_TOUCHSCREEN=1) replaces all of it: the screen is a touchpad for the game's mouse (tsBegan below: one finger drags the cursor, a tap is the left button, a hold presses the left button until the finger lifts, three fingers swiping hold the left button, two fingers moving up or down scroll the wheel and pinching zooms it;
+//     Pointer Mode Touch, DM_POINTER_MODE=touch, puts the cursor under the finger instead: touch down = left button down, lift = left button up, moving in between drags; the touch-ui mod then hides the game's own cursor),
+//     the app draws no cursor and no button, the menu button included: the game's own cursor is moved by the mouse; the left click reaches the game as a touch-screen press at the cursor, since the touch-ui mod makes the game read the touch screen (hle_touch.c trackpad_touch). Esc and Alt are the keyboard's keys (front.h dm_mouse_*, dm_key_modifier, dm_key_press), pressed by taps: a tap with three fingers is Esc and a tap with two is Alt (tsEnded: every finger lands and lifts within K_MULTI_TAP without leaving the slop; the key is down for K_KEY_TAP). Touches on the bars beside the picture are ignored.
+//     Clicks, scroll steps and the keys give a haptic tap while DM_TOUCH_HAPTICS is on.
 //   The menu button stays while a physical controller is connected, so the menu is there in every layout and with every controller.
 //   Tap (touch): no control but the menu button, every other touch goes to the game's local touch viewport; offered only while the game is in handheld mode, the only one in which it reads the touch screen (Balatro, played by touch).
 //   2D (simple): top corners ZL above L (one column), ZR above R likewise, teardrops with the tip toward the screen corner; − and + side by side at the top centre; the left stick in the bottom-left corner (fixed ring, tilt measured from the ring centre, small dead zone);
@@ -146,9 +152,30 @@ static const CGFloat
     K_RSTICK_R = 60,                                // right stick (not drawn): radius around its centre, the touch-down point
     K_RSWIPE = 1.0 / 3,                             // right stick area: this fraction of the screen width from the right edge (not in u)
     K_CLICK_X = 102, K_CLICK_R = 17;                // L3 / R3: centre from the outer edge (level with ZL / ZR), radius
+// Touchscreen Mode: the touchpad (points) and the key taps
+static const CGFloat
+    K_TP_GAIN = 1.5,                                // cursor speed: panel pixels per screen pixel of the picture, times this (and times the launcher's Cursor sensitivity)
+    K_TP_SLOP = 9,                                  // a finger that stays within this many points of where it landed has not moved (a tap, or a hold)
+    K_TP_STEP = 26,                                 // two fingers travelling this many points up or down scroll the wheel one notch
+    K_TP_PINCH = 24;                                // two fingers moving this many points apart (together) zoom one notch in (out): the wheel, up when they spread
+static const NSTimeInterval K_TP_HOLD = 0.45;       // Trackpad pointer mode: a finger held still this long presses the left button until it lifts
+static const NSTimeInterval K_BTN_MIN = 0.05;
+static const NSTimeInterval K_KEY_TAP = 0.12;
+static const NSTimeInterval K_MULTI_TAP = 0.35;
+static const NSTimeInterval K_PT_PARK = 0.2;        // Touch pointer mode: this long after the last finger lifts (the click is read by then) the cursor leaves the panel
+enum { TS_ALT, TS_ESC, TS_N };
+static void ts_key(int k, int down) {
+    switch (k) {
+    case TS_ALT: dm_key_modifier(DM_KEY_ALT, down); break;
+    case TS_ESC: dm_key_press(DM_KEYCODE_ESCAPE, down); break;
+    }
+}
 static const int k_btns[] = {B_ZL, B_L, B_ZR, B_R, B_MINUS, B_PLUS, B_LS, B_RS};   // keys locked at touch-down (L3 / R3 only in the 3D layout)
 static NSString *const k_layout_key = @"DmPadLayout";   // NSUserDefaults: 0 = 2D, 1 = 3D, 2 = Tap (DM_GAME_PAD_LAYOUT's numbers)
 int dm_opmode(void);   // hle_oe.c: 0 = handheld
+void *dm_gesture_view_make(void);   // GesturePad.swift: the Swipe layout's view, returned retained
+void dm_gesture_view_release_inputs(void *view);   // lets go of every button and the stick it holds
+void dm_gesture_view_set_passthrough(void *view, CGRect rect);   // touches inside rect go to the views below (the menu button)
 
 @interface DmGamepad : UIView
 - (void)arrange:(DmLayout)layout;
@@ -176,11 +203,26 @@ static void pads_start(void);   // Physical controllers, below
     UIImpactFeedbackGenerator *_touchFeedback;       // one short feedback per touch-control press edge
     unsigned _hapticSticks;
     BOOL _stickShown;                              // the left stick was held at the last refresh
-    BOOL _full, _tap;                              // the 3D layout / the Tap layout is current
+    BOOL _full, _tap, _gesture;                    // the 3D layout / the Tap layout / the Swipe layout is current
+    UIView *_gestureView;                          // the Swipe layout's view over the controls area, made while that layout is current
     CALayer *_controls;                            // holds every control layer: hidden while a physical controller is connected (the view itself stays, for game touches)
     BOOL _padOff;                                  // a physical controller is connected: every touch goes to the game
     DmLayout _layout;
     UITouch *_game[16];                            // touches on the game's touch screen by finger slot
+    BOOL _keyDown[TS_N]; NSUInteger _keyEpoch[TS_N];
+    NSMapTable<UITouch *, NSValue *> *_padOrigin;
+    NSTimeInterval _padFirst; int _padMost; BOOL _padShifted;
+    NSMutableArray<UITouch *> *_pad;               // the fingers on the touchpad in the order they landed (the first two count)
+    CGPoint _padStart, _padLast; BOOL _padMoved, _padDead;   // one finger: where it landed / was last applied, moved past the slop, the gesture is over (two fingers were down: nothing more until all lift)
+    CGFloat _padScroll, _padScrollY;               // two fingers: vertical travel not yet turned into a notch, their mid point's last y
+    CGFloat _padPinch, _padDist;                   // two fingers: change of their distance not yet turned into a zoom notch, their distance at the last move
+    BOOL _padPan, _padHoldPan; CGPoint _padPanLast;
+    BOOL _padLeft; NSUInteger _ptParkEpoch;        // one finger: the left button is held by it; counts the cursor's parking (Touch pointer mode)
+    NSTimeInterval _pressTime;
+    NSTimer *_padTimer; NSUInteger _lmbEpoch;      // the hold timer (Trackpad pointer mode); counts left presses so an old release cannot let go of a newer press
+    BOOL _padDrag; CGPoint _padStart3;             // Trackpad pointer mode, three fingers: the swipe holds the left button; where their centre landed
+    CGPoint _padLast3;                             // ... and where it was last applied
+    UIImpactFeedbackGenerator *_clickFeedback; UISelectionFeedbackGenerator *_scrollFeedback;
 }
 
 static UIColor *k_idle, *k_on, *k_line, *k_ringFill, *k_text, *k_textOn;
@@ -195,6 +237,15 @@ static CATextLayer *label(CALayer *parent, NSString *s) {
     t.string = s; t.alignmentMode = kCAAlignmentCenter; t.foregroundColor = k_text.CGColor;
     [parent addSublayer:t]; return t;
 }
+// The launcher's Cursor sensitivity (DM_TRACKPAD_SPEED, a multiplier of K_TP_GAIN; 0.5 to 3, 1 when unset or not a number)
+static CGFloat touchpad_speed(void) {
+    static CGFloat v = 0;
+    if (v == 0) { const char *e = getenv("DM_TRACKPAD_SPEED"); double d = e ? atof(e) : 0; v = d >= 0.5 && d <= 3.0 ? d : 1.0; }
+    return v;
+}
+static BOOL touchscreen_mode(void) { const char *e = getenv("DM_TOUCHSCREEN"); return e && atoi(e); }   // the launcher's Touchscreen Mode
+// The launcher's Pointer Mode (DM_POINTER_MODE, with Touchscreen Mode): "trackpad" (the default) drags the cursor like a trackpad; "touch" puts the cursor under the finger (touch down = left button down, lift = left button up, moving in between drags)
+static BOOL pointer_touch(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_POINTER_MODE"); v = touchscreen_mode() && e && !strcmp(e, "touch"); } return v; }
 static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }   // keys shown only in the 3D layout
 
 - (instancetype)initWithFrame:(CGRect)f {
@@ -208,7 +259,12 @@ static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }   
         if (!feedback || atoi(feedback)) {
             _touchFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
             [_touchFeedback prepare];
+            _clickFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+            _scrollFeedback = [UISelectionFeedbackGenerator new];
+            if (touchscreen_mode()) { [_clickFeedback prepare]; [_scrollFeedback prepare]; }
         }
+        _pad = [NSMutableArray array]; _padOrigin = [NSMapTable strongToStrongObjectsMapTable];
+        if (pointer_touch()) dm_mouse_park();   // no finger yet: nothing hovered at the panel's centre
         _owner = [NSMapTable strongToStrongObjectsMapTable]; _faceOf = [NSMapTable strongToStrongObjectsMapTable];
         static dispatch_once_t once;
         dispatch_once(&once, ^{
@@ -238,6 +294,7 @@ static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }   
         int l = saved ? (int)saved.integerValue : DM_GAME_PAD_LAYOUT;
         if (l == 2 && dm_opmode() != 0) l = 0;   // Tap only in handheld mode (env.txt's DM_OPMODE may have changed it)
         _full = l == 1; _tap = l == 2;
+        _gesture = YES;
         [self applyLayout];
         NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
         [nc addObserver:self selector:@selector(padsChanged:) name:GCControllerDidConnectNotification object:nil];
@@ -251,25 +308,40 @@ static BOOL fullOnly(int b) { return b == B_LS || b == B_RS || b >= B_LEFT; }   
 }
 - (void)applyLayout {   // show / hide the controls for the current layout
     [CATransaction begin]; [CATransaction setDisableActions:YES];
-    for (int b = 0; b < B_N; b++) _key[b].hidden = _tap || (fullOnly(b) && !_full);
-    _ring.hidden = _knob.hidden = _tap;
+    for (int b = 0; b < B_N; b++) _key[b].hidden = _tap || _gesture || (fullOnly(b) && !_full);
+    _ring.hidden = _knob.hidden = _tap || _gesture;
     [CATransaction commit];
+    // Touchscreen Mode never shows the swipe layout, so its view is not made at all: it starts out enabled (_padOff only turns it off on the next main-queue turn, in padsChanged:) and it takes every touch
+    // that lands on it, as a tap (A), a swipe (D-pad) or a hold (B), so nothing may sit over the touchpad that Touchscreen Mode's touches go to
+    if (_gesture && !_gestureView && !touchscreen_mode()) {
+        _gestureView = (__bridge_transfer UIView *)dm_gesture_view_make();
+        _gestureView.frame = _layout.separated ? _layout.controls : self.bounds;
+        [self addSubview:_gestureView];
+    } else if (!_gesture && _gestureView) {
+        dm_gesture_view_release_inputs((__bridge void *)_gestureView);
+        [_gestureView removeFromSuperview]; _gestureView = nil;
+    }
+    _gestureView.hidden = _padOff; _gestureView.userInteractionEnabled = !_padOff;
 }
-- (int)padLayout { return _tap ? 2 : _full ? 1 : 0; }
-- (void)setPadLayout:(int)l {   // the in-game menu's pick: release every touch first (no key stays held), save, lay out again
+- (int)padLayout { return _gesture ? 3 : _tap ? 2 : _full ? 1 : 0; }
+- (void)setPadLayout:(int)l {   // release every touch first (no key stays held), save (but not Swipe, the start layout), lay out again
     if (l == 2 && dm_opmode() != 0) l = 0;
     [self reset];
-    _full = l == 1; _tap = l == 2;
-    [NSUserDefaults.standardUserDefaults setObject:@(l) forKey:k_layout_key];
+    _gesture = l == 3;
+    if (!_gesture) {
+        _full = l == 1; _tap = l == 2;
+        [NSUserDefaults.standardUserDefaults setObject:@(l) forKey:k_layout_key];
+    }
     [self applyLayout]; [self setNeedsLayout];
 }
 - (void)opmodeChanged {   // docked: the Tap layout goes (the game reads no touch screen then), unsaved, so handheld mode at the next start brings it back
-    if (!_tap || dm_opmode() == 0) return;
+    if (_gesture || !_tap || dm_opmode() == 0) return;
     [self reset]; _tap = NO; _full = NO; [self applyLayout]; [self setNeedsLayout];
 }
 - (void)setTouchFeedback:(BOOL)on {
-    if (!on) { _touchFeedback = nil; return; }
+    if (!on) { _touchFeedback = nil; _clickFeedback = nil; _scrollFeedback = nil; return; }
     if (!_touchFeedback) { _touchFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight]; [_touchFeedback prepare]; }
+    if (!_clickFeedback) { _clickFeedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium]; _scrollFeedback = [UISelectionFeedbackGenerator new]; if (touchscreen_mode()) { [_clickFeedback prepare]; [_scrollFeedback prepare]; } }
 }
 
 // ---- Layout (points; computed inside the safe area) ----
@@ -358,7 +430,7 @@ static CGFloat dist(CGPoint a, CGPoint b) { return hypot(a.x - b.x, a.y - b.y); 
 - (CGFloat)menuDistance:(CGPoint)p { return dist(p, self.menuCenter) / MAX(K_MENU_R * self.u * 1.6, 22); }
 - (BOOL)menuTakes:(CGPoint)p {   // the menu button takes a touch in its hit circle unless a locked key's target is nearer (the drawn keys are hidden in Tap and with a controller)
     CGFloat d = [self menuDistance:p]; if (d > 1) return NO;
-    if (_tap || _padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return YES;
+    if (_tap || _gesture || _padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return YES;
     int hit = [self btnAt:p];
     return hit < 0 || d < [self buttonDistance:hit point:p];
 }
@@ -435,7 +507,7 @@ static CGFloat dist(CGPoint a, CGPoint b) { return hypot(a.x - b.x, a.y - b.y); 
 int front_web_touch(void);
 - (BOOL)controlAt:(CGPoint)p {
     if (_padOff || (_layout.separated && !CGRectContainsPoint(_layout.controls, p))) return NO;
-    if (_tap) return NO;
+    if (_tap || _gesture) return NO;
     if ([self btnAt:p] >= 0) return YES;
     if (dist(p, self.faceCenter) / (self.faceGap + MAX(self.faceR * 1.6, self.faceHitR)) <= 1) return YES;
     if (_full && dist(p, self.dpadCenter) / MAX(self.dpadR * K_DPAD_GRAB, _layout.separated ? 22 : 0) < 1) return YES;
@@ -447,11 +519,13 @@ int front_web_touch(void);
     return v == self && front_web_touch() && ![self controlAt:p] ? nil : v;
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
+    if (touchscreen_mode()) { [self tsBegan:ts]; return; }
     BOOL game = NO;
     for (UITouch *t in ts) {
         if (_padOff) { game |= [self gameBegin:t]; continue; }
         CGPoint p = [t locationInView:self];
         if (_layout.separated && !CGRectContainsPoint(_layout.controls, p)) { game |= [self gameBegin:t]; continue; }
+        if (_gesture) continue;   // the view over the pad takes every touch
         int hit = _tap ? -1 : [self btnAt:p];   // the menu button took its own touches (menuTakes)
         if (hit >= 0) { [_owner setObject:@(C_BTN | (uint64_t)hit << 8) forKey:t]; continue; }
         if (_tap) { game |= [self gameBegin:t]; continue; }
@@ -470,6 +544,7 @@ int front_web_touch(void);
     [self recompute];
 }
 - (void)touchesMoved:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e {
+    if (touchscreen_mode()) { [self tsMoved:ts]; return; }
     BOOL game = NO;
     for (UITouch *t in ts) {
         uint64_t v = [_owner objectForKey:t].unsignedLongLongValue; int c = (int)(v & 0xff); CGPoint p = [t locationInView:self];
@@ -492,9 +567,202 @@ int front_web_touch(void);
     if (game) [self pushGame];
     [self recompute];
 }
-- (void)touchesEnded:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e { [self endTouches:ts tapped:YES]; }
-- (void)touchesCancelled:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e { [self endTouches:ts tapped:NO]; }
-- (void)reset { [_owner removeAllObjects]; [_faceOf removeAllObjects]; _stick[0] = _stick[1] = nil; for (int i = 0; i < 16; i++) _game[i] = nil; [self pushGame]; [self recompute]; }
+- (void)touchesEnded:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e { if (touchscreen_mode()) [self tsEnded:ts cancelled:NO]; else [self endTouches:ts tapped:YES]; }
+- (void)touchesCancelled:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)e { if (touchscreen_mode()) [self tsEnded:ts cancelled:YES]; else [self endTouches:ts tapped:NO]; }
+
+// ---- Touchscreen Mode: touchpad and keyboard ----
+// Pointer Mode "Touch" (DM_POINTER_MODE=touch, pointer_touch) changes what one finger means, not the key taps or the two-finger wheel: the cursor is put under the finger (dm_mouse_set) when it lands and follows it once it has left the slop;
+// touching down presses the left button at once and lifting lets it go, so holding and moving drags. When no finger is down the cursor is parked off the panel (dm_mouse_park), so nothing stays hovered.
+// Every touch is the touchpad, and there are no key buttons: fingers that land together and lift again without moving are a tap, with three fingers Esc and with two Alt (tsKeyTap:). One finger (Trackpad): it moves the cursor once it has left the slop; lifting it unmoved is a left click, and holding it unmoved for K_TP_HOLD presses the left button until it lifts. Three fingers swiping hold the left button and drag until one lifts. A second finger ends all of that (a button the first finger holds is let go, without a click in Touch mode) and makes the pair a wheel: their mid point's vertical travel
+// turns into notches (down = wheel up, as dragging a page down shows what is above); their distance changing is a zoom, also the wheel (spread = wheel up), and only the one that travels further counts; the gesture stays over until every finger has lifted. Each click, each notch and each key press gives a haptic tap. A third finger does nothing. While the touch-ui mod has the combat camera armed (dm_touch_pan_armed), dragging pans the camera instead (dm_touch_pan): one finger in Touch pointer mode, one finger after the hold in Trackpad, and the mid point of two fingers, which no longer scroll the wheel; their pinch still zooms.
+- (CGRect)picture { return _layout.game; }
+- (BOOL)tsTakes:(CGPoint)p {
+    if (CGRectContainsPoint(_layout.game, p)) return YES;
+    return !pointer_touch() && _layout.separated && CGRectContainsPoint(_layout.controls, p);
+}
+- (void)padCancelHold { [_padTimer invalidate]; _padTimer = nil; }
+- (void)padHold:(NSTimer *)timer {
+    _padTimer = nil;
+    if (_pad.count != 1 || _padMoved || _padDead || _padLeft) return;
+    if (dm_touch_pan_armed()) { _padHoldPan = YES; [_touchFeedback impactOccurredWithIntensity:0.6]; [_touchFeedback prepare]; return; }
+    [self padPress];
+}
+- (void)padPress {
+    _padLeft = YES; _lmbEpoch++;
+    dm_mouse_button(DM_MOUSE_LEFT, 1);
+    _pressTime = CACurrentMediaTime();
+}
+- (void)gameClicked { [_clickFeedback impactOccurredWithIntensity:0.8]; [_clickFeedback prepare]; }
+- (void)padRelease {
+    _padLeft = NO;
+    NSUInteger epoch = ++_lmbEpoch;
+    NSTimeInterval wait = K_BTN_MIN - (CACurrentMediaTime() - _pressTime);
+    if (wait <= 0) { dm_mouse_button(DM_MOUSE_LEFT, 0); return; }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (epoch == self->_lmbEpoch) dm_mouse_button(DM_MOUSE_LEFT, 0); });
+}
+- (void)padClick { [self padPress]; [self padRelease]; }
+- (void)padAbort {
+    if (!_padLeft) return;
+    BOOL touch = pointer_touch();
+    if (touch) dm_mouse_park();
+    if (_padLeft) { _padLeft = NO; _lmbEpoch++; dm_mouse_button(DM_MOUSE_LEFT, 0); }
+    if (!touch) return;
+    NSUInteger epoch = ++_ptParkEpoch;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 80 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ if (epoch == self->_ptParkEpoch && self->_pad.count == 2) [self ptPlaceCursor:[self padCentre]]; });
+}
+- (CGPoint)panelPoint:(CGPoint)p {   // a point of the view as a point of the game's 1280x720 panel (the picture centred in the screen), clamped to it
+    CGRect pic = [self picture];
+    CGFloat x = (p.x - pic.origin.x) / pic.size.width * 1279, y = (p.y - pic.origin.y) / pic.size.height * 719;
+    return CGPointMake(MIN(MAX(x, 0), 1279), MIN(MAX(y, 0), 719));
+}
+- (void)ptPlaceCursor:(CGPoint)p { CGPoint q = [self panelPoint:p]; dm_mouse_set((float)q.x, (float)q.y); }
+- (void)ptParkSoon {   // Touch pointer mode: once the finger is up and the click has been read, the cursor leaves the panel, so the spot it was left on does not stay hovered (a new touch cancels it)
+    NSUInteger epoch = ++_ptParkEpoch;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, K_PT_PARK * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (epoch == self->_ptParkEpoch && self->_pad.count == 0) dm_mouse_park(); });
+}
+- (CGPoint)padCentre { CGFloat x = 0, y = 0; for (UITouch *u in _pad) { CGPoint p = [u locationInView:self]; x += p.x; y += p.y; } return CGPointMake(x / _pad.count, y / _pad.count); }
+- (void)padDragEnd { if (!_padDrag) return; _padDrag = NO; _lmbEpoch++; dm_mouse_button(DM_MOUSE_LEFT, 0); }   // fewer than three fingers: the left button goes up
+- (void)padPanTo:(CGPoint)p {
+    CGFloat k = 720.0 / [self picture].size.height;
+    dm_touch_pan((float)((p.x - _padPanLast.x) * k), (float)((p.y - _padPanLast.y) * k));
+    _padPanLast = p;
+}
+- (CGFloat)padMidY { return ([_pad[0] locationInView:self].y + [_pad[1] locationInView:self].y) / 2; }
+- (CGFloat)padDist { CGPoint a = [_pad[0] locationInView:self], b = [_pad[1] locationInView:self]; return hypot(a.x - b.x, a.y - b.y); }
+- (void)tsBegan:(NSSet<UITouch *> *)ts {
+    for (UITouch *t in ts) {
+        if (![self tsTakes:[t locationInView:self]]) continue;
+        if (_pad.count >= 3) { _padShifted = YES; continue; }
+        [_pad addObject:t];
+        [_padOrigin setObject:[NSValue valueWithCGPoint:[t locationInView:self]] forKey:t];
+        if (_pad.count == 1) {
+            _padFirst = CACurrentMediaTime(); _padMost = 1; _padShifted = NO;
+            _padStart = _padLast = _padPanLast = [t locationInView:self]; _padMoved = _padDead = _padLeft = _padPan = _padHoldPan = NO;
+            [self padCancelHold];
+            if (pointer_touch()) {
+                _ptParkEpoch++;
+                [self ptPlaceCursor:_padStart];
+                [self padPress];
+            } else {
+                _padTimer = [NSTimer scheduledTimerWithTimeInterval:K_TP_HOLD target:self selector:@selector(padHold:) userInfo:nil repeats:NO];
+            }
+        } else if (_pad.count == 3) {   // the third finger: a swipe now holds the left button (Trackpad)
+            [self padCancelHold]; _padDrag = NO; _padStart3 = _padLast3 = [self padCentre];
+        } else {   // the second finger: no click or hold any more, a wheel instead
+            [self padCancelHold]; [self padAbort];
+            _padPan = _padHoldPan = NO; _padPanLast = [self padCentre];
+            _padDead = YES; _padScroll = _padPinch = 0; _padScrollY = [self padMidY]; _padDist = [self padDist];
+        }
+        _padMost = MAX(_padMost, (int)_pad.count);
+    }
+}
+- (void)tsMoved:(NSSet<UITouch *> *)ts {
+    if (!_padShifted) for (UITouch *t in ts) {
+        NSValue *o = [_padOrigin objectForKey:t]; if (!o) continue;
+        CGPoint p = [t locationInView:self], from = o.CGPointValue;
+        if (hypot(p.x - from.x, p.y - from.y) > K_TP_SLOP) { _padShifted = YES; break; }
+    }
+    if (_pad.count == 1 && !_padDead && [ts containsObject:_pad[0]]) {
+        CGPoint p = [_pad[0] locationInView:self];
+        if (!_padMoved) {
+            if (hypot(p.x - _padStart.x, p.y - _padStart.y) <= K_TP_SLOP) return;
+            _padMoved = YES; [self padCancelHold];
+            if (dm_touch_pan_armed() && (pointer_touch() || _padHoldPan)) {
+                _padPan = YES;
+                if (pointer_touch()) [self padAbort];
+            }
+        }
+        if (_padPan) { [self padPanTo:p]; _padLast = p; return; }
+        if (pointer_touch()) { [self ptPlaceCursor:p]; _padLast = p; return; }   // the cursor is under the finger
+        CGFloat k = 720.0 / [self picture].size.height * K_TP_GAIN * touchpad_speed();
+        dm_mouse_move((p.x - _padLast.x) * k, (p.y - _padLast.y) * k); _padLast = p;
+    } else if (_pad.count == 3 && !pointer_touch() && ([ts containsObject:_pad[0]] || [ts containsObject:_pad[1]] || [ts containsObject:_pad[2]])) {
+        // Trackpad, three fingers: swiping (the centre leaving the slop) presses the left button, and the centre then moves the cursor, dragging; a finger lifting lets go
+        CGPoint c = [self padCentre];
+        if (!_padDrag) {
+            if (hypot(c.x - _padStart3.x, c.y - _padStart3.y) <= K_TP_SLOP) return;
+            _padDrag = YES; _lmbEpoch++; dm_mouse_button(DM_MOUSE_LEFT, 1);
+            _padLast3 = c; return;
+        }
+        CGFloat k = 720.0 / [self picture].size.height * K_TP_GAIN * touchpad_speed();
+        dm_mouse_move((c.x - _padLast3.x) * k, (c.y - _padLast3.y) * k); _padLast3 = c;
+    } else if (_pad.count == 2 && ([ts containsObject:_pad[0]] || [ts containsObject:_pad[1]])) {
+        // Two fingers are a scroll (their mid point moves up or down) or a zoom (they move apart or together), the same in both Pointer Modes. Both are the wheel: a pinch out is wheel up (zoom in).
+        // Whichever has travelled further is the one that turns into notches, and the other's travel starts again, so a pinch whose centre drifts does not scroll and a scroll whose fingers drift does not zoom
+        CGFloat y = [self padMidY], d = [self padDist];
+        CGPoint c = [self padCentre];
+        if (dm_touch_pan_armed()) {
+            [self padPanTo:c];
+            _padScroll = 0; _padScrollY = y;
+            _padPinch += d - _padDist; _padDist = d;
+            while (fabs(_padPinch) >= K_TP_PINCH) {
+                int n = _padPinch > 0 ? 1 : -1; _padPinch -= n * K_TP_PINCH;
+                dm_mouse_wheel(n);
+                [_scrollFeedback selectionChanged]; [_scrollFeedback prepare];
+            }
+            return;
+        }
+        _padPanLast = c;
+        _padScroll += y - _padScrollY; _padScrollY = y;
+        _padPinch += d - _padDist; _padDist = d;
+        if (fabs(_padPinch) >= K_TP_PINCH && fabs(_padPinch) > fabs(_padScroll)) {
+            while (fabs(_padPinch) >= K_TP_PINCH) {
+                int n = _padPinch > 0 ? 1 : -1; _padPinch -= n * K_TP_PINCH;
+                dm_mouse_wheel(n);
+                [_scrollFeedback selectionChanged]; [_scrollFeedback prepare];
+            }
+            _padScroll = 0;
+        } else if (fabs(_padScroll) >= K_TP_STEP && fabs(_padScroll) > fabs(_padPinch)) {
+            while (fabs(_padScroll) >= K_TP_STEP) {
+                int n = _padScroll > 0 ? 1 : -1; _padScroll -= n * K_TP_STEP;
+                dm_mouse_wheel(n);
+                [_scrollFeedback selectionChanged]; [_scrollFeedback prepare];
+            }
+            _padPinch = 0;
+        }
+    }
+}
+- (void)tsEnded:(NSSet<UITouch *> *)ts cancelled:(BOOL)cancelled {
+    for (UITouch *t in ts) {
+        if (![_pad containsObject:t]) continue;
+        if (_pad.count == 1) {   // the last finger lifts
+            [self padCancelHold];
+            BOOL held = _padLeft || _padHoldPan, tap = !_padMoved && !_padDead && !cancelled;
+            if (_padLeft) [self padRelease];
+            if (pointer_touch()) [self ptParkSoon];
+            else if (tap && !held) [self padClick];
+            _padDead = NO;
+        }
+        if (_pad.count == 3) [self padDragEnd];   // a finger lifts from the three-finger hold
+        [_pad removeObject:t];
+        [_padOrigin removeObjectForKey:t];
+        if (_pad.count == 2) { _padScroll = _padPinch = 0; _padScrollY = [self padMidY]; _padDist = [self padDist]; }   // two left: a wheel again, from here
+        if (_pad.count == 0 && !cancelled && !_padShifted && CACurrentMediaTime() - _padFirst <= K_MULTI_TAP) {
+            if (_padMost == 2) [self tsKeyTap:TS_ALT];
+            else if (_padMost == 3) [self tsKeyTap:TS_ESC];
+        }
+    }
+}
+- (void)tsKeyTap:(int)k {
+    NSUInteger epoch = ++_keyEpoch[k];
+    if (!_keyDown[k]) ts_key(k, 1);
+    _keyDown[k] = YES;
+    [_touchFeedback impactOccurredWithIntensity:0.6]; [_touchFeedback prepare];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(K_KEY_TAP * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (epoch != self->_keyEpoch[k]) return;
+        self->_keyDown[k] = NO; ts_key(k, 0);
+    });
+}
+- (void)tsReset {   // lets go of everything the touchpad and the keys hold
+    [self padCancelHold];
+    for (int k = 0; k < TS_N; k++) { _keyEpoch[k]++; if (_keyDown[k]) { _keyDown[k] = NO; ts_key(k, 0); } }
+    if (touchscreen_mode()) { _lmbEpoch++; dm_mouse_button(DM_MOUSE_LEFT, 0); }
+    _padLeft = NO; _padPan = _padHoldPan = NO;
+    if (pointer_touch()) dm_mouse_park();
+    _padDrag = NO;
+    [_pad removeAllObjects]; [_padOrigin removeAllObjects]; _padMoved = _padDead = _padShifted = NO;
+}
+- (void)reset { [self tsReset]; if (_gestureView) dm_gesture_view_release_inputs((__bridge void *)_gestureView); [_owner removeAllObjects]; [_faceOf removeAllObjects]; _stick[0] = _stick[1] = nil; for (int i = 0; i < 16; i++) _game[i] = nil; [self pushGame]; [self recompute]; }
 
 // ---- Shapes ----
 static CGPathRef circlePath(CGPoint c, CGFloat r) { return CGPathCreateWithEllipseInRect(CGRectMake(c.x - r, c.y - r, 2 * r, 2 * r), NULL); }
@@ -553,6 +821,7 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
     CGFloat mr = K_MENU_R * u; CGPoint mc = self.menuCenter;
     _menu.frame = CGRectMake(mc.x - mr, mc.y - mr, 2 * mr, 2 * mr); _menu.layer.cornerRadius = mr;
     _menu.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_menu.bounds].CGPath;
+    _menu.hidden = touchscreen_mode();
     [_menu setImage:[UIImage systemImageNamed:@"gearshape.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 * u weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
     setPath(_ring, circlePath(self.stickHome, [self stickR:0]));
     CGFloat k = K_KNOB_R * u; _knob.bounds = CGRectMake(0, 0, 2 * k, 2 * k);
@@ -560,6 +829,11 @@ static void placeLabel(CATextLayer *t, CGPoint c, CGFloat fs) {
     CAShapeLayer *in = (CAShapeLayer *)_knob.sublayers.firstObject; CGPathRef ip = circlePath(CGPointMake(k, k), k * 0.62);
     in.frame = _knob.bounds; in.path = ip; CGPathRelease(ip);
     [CATransaction commit];
+    if (_gestureView) {
+        _gestureView.frame = _layout.separated ? _layout.controls : self.bounds;
+        CGFloat mh = MAX(K_MENU_R * u * 1.6, 22);
+        dm_gesture_view_set_passthrough((__bridge void *)_gestureView, [self convertRect:CGRectMake(mc.x - mh, mc.y - mh, 2 * mh, 2 * mh) toView:_gestureView]);
+    }
     [self refresh];
 }
 - (void)safeAreaInsetsDidChange { [super safeAreaInsetsDidChange]; [self setNeedsLayout]; }
@@ -769,7 +1043,8 @@ static void pads_reread(void) {
         if (!usable || g_merge) LOG("controller %s: %s%s", gone ? "disconnected" : "connected", pad_name(c), usable ? "" : " (no supported gamepad profile: not used)");
     }
     BOOL any = g_merge ? pads_merged(gone) : pads_slotted(gone);
-    dispatch_async(dispatch_get_main_queue(), ^{ self->_padOff = any; self->_controls.hidden = any; [self reset]; });   // the touch gamepad hides while any controller is in use
+    BOOL off = any || touchscreen_mode();   // Touchscreen Mode (DM_TOUCHSCREEN=1): the touch gamepad stays hidden, controller or not, and the touchpad (tsBegan) takes the touches: the game gets them as the mouse and, for a click, a touch at the cursor
+    dispatch_async(dispatch_get_main_queue(), ^{ self->_padOff = off; self->_controls.hidden = off; self->_gestureView.hidden = off; self->_gestureView.userInteractionEnabled = !off; [self reset]; });   // the touch gamepad hides while any controller is in use
 }
 @end
 
@@ -925,10 +1200,11 @@ static const dm_switch2_front g_s2front = {s2pad_attach, s2pad_detach, s2pad_rea
 
 UIView *dm_gamepad_view(CGRect frame) { DmGamepad *v = [[DmGamepad alloc] initWithFrame:frame]; g_view = v; return v; }
 void dm_gamepad_arrange(UIView *view, DmLayout layout) { [(DmGamepad *)view arrange:layout]; }
+void front_game_clicked(void) { dispatch_async(dispatch_get_main_queue(), ^{ [g_view gameClicked]; }); }
 void dm_gamepad_opmode_changed(void) { [g_view opmodeChanged]; }
 void dm_gamepad_touch_feedback(bool on) { [g_view setTouchFeedback:on]; }
 int dm_pad_layout(void) { return g_view ? [g_view padLayout] : 0; }
-bool dm_pad_layout_offered(int layout) { return layout == 0 || layout == 1 || (layout == 2 && dm_opmode() == 0); }
+bool dm_pad_layout_offered(int layout) { (void)layout; return false; }
 void dm_pad_layout_set(int layout) { [g_view setPadLayout:layout]; }
 void dm_gamepad_active(void) {   // On become active: motion_apple.h, Switch 2 transport
     dispatch_async(dispatch_get_main_queue(), ^{
