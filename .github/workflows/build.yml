@@ -441,5 +441,6 @@ jobs:
           path: |
             ~/work/logs/**
             ~/work/profile/**
+            ~/work/shader/pkg.partial/tables/**
           if-no-files-found: ignore
           retention-days: 3
