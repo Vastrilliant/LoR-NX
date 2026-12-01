@@ -26,6 +26,25 @@ def make_image(root, name, data):
     return image
 
 
+class ShadersOption(unittest.TestCase):
+    def test_option_and_setting(self):
+        self.assertEqual(nsp.SHADERS, 'bundle')
+        self.assertIsNone(nsp.parse_args([]).shaders)
+        self.assertEqual(nsp.parse_args(['--shaders', 'separate']).shaders, 'separate')
+        with self.assertRaises(SystemExit), mock.patch('sys.stderr'): nsp.parse_args(['--shaders', 'maybe'])
+
+    def test_separate_cannot_be_a_mac_build_or_an_xcode_project(self):
+        for options, text in ((['--platform', 'mac'], '--platform mac'), (['--prepare-xcode'], '--prepare-xcode')):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as t, mock.patch.object(nsp, 'apple_silicon', return_value=True):
+                with self.assertRaises(nsp.BuildError) as e: nsp.main(nsp.parse_args([*options, '--shaders', 'separate', '-k', t, t]))
+                self.assertIn(text, str(e.exception))
+
+    def test_separate_excludes_shader_files(self):
+        with tempfile.TemporaryDirectory() as t:
+            with self.assertRaises(nsp.BuildError) as e: nsp.main(nsp.parse_args(['--shaders', 'separate', '--shader-files', '-k', t, t]))
+            self.assertIn('--shader-files', str(e.exception))
+
+
 class RomfsOption(unittest.TestCase):
     def test_option_and_setting(self):
         self.assertEqual(nsp.ROMFS, 'bundle')   # the default build is the one that always was
