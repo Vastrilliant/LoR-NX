@@ -1,4 +1,4 @@
-// Launcher: the settings screen shown before the game starts (front_ios.m dm_show_launcher). Its settings come from the app's dm/launcher.json (an app of several programs: dm/p<N>/launcher.json), which build_ipa.sh writes for this game
+// Launcher: the settings screen shown before the game starts (front_ios.m dm_show_launcher). Its settings come from the app's dm/launcher.json, which build_ipa.sh writes for this game
 // from dm/games/settings.tsv (dm/games/settings.py): each sets an environment variable the host reads when the game starts. A variable an env file set (Documents/env.txt, the bundle's
 // dm/env.txt; main.m lists them in DM_ENV_FILE_KEYS) is shown but kept. All settings share one screen, grouped by section (rows: LauncherRow.swift). Choices that differ from the game's default are kept
 // in UserDefaults; Reset to tested defaults shows the defaults, and Play then forgets them. DM_LAUNCHER=0 in Documents/env.txt starts the game at once with the saved choices; DM_SAVED_CHOICES=0 ignores them (and keeps them)
@@ -13,12 +13,11 @@ private func info(_ key: String) -> Any? { Bundle.main.object(forInfoDictionaryK
 /// Cloud saves: an iCloud Drive folder shared with the Mac app (chosen in its settings window's
 /// Cloud saves too). The host brings the save in from there when the game starts and
 /// sends it there after each save (dm/host/save_sync.h); the folder is a bookmark (CloudSaves.m).
+/// The folder picker is presented with UIKit from the top view controller, not as a SwiftUI .sheet on a row of the list: a sheet on a List row is dismissed by SwiftUI
+/// whenever the list is rebuilt (the launcher re-renders every few seconds), which closed the picker about a second after it opened.
 private struct CloudSavesSection: View {
-    let checking: Bool
-    let folder: String
-    let note: String
-    let choose: () -> Void
-    let clear: () -> Void
+    @State private var folder: String = ""
+    @State private var note: String = ""
 
     var body: some View {
         Section {
@@ -28,16 +27,87 @@ private struct CloudSavesSection: View {
                 Text(folder.isEmpty ? "Off" : (folder as NSString).lastPathComponent)
                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
-            Button(folder.isEmpty ? "Choose a folder in iCloud Drive…" : "Choose a different folder…", action: choose)
-                .disabled(checking)
+            Button(folder.isEmpty ? "Choose a folder in iCloud Drive…" : "Choose a different folder…") { pickFolder() }
             if !folder.isEmpty {
-                Button("Turn off cloud saves", role: .destructive, action: clear)
-                    .disabled(checking)
+                Button("Turn off cloud saves", role: .destructive) {
+                    dm_clear_cloud_saves(); refresh(); note = ""
+                }
             }
         } footer: {
             Text(note.isEmpty
                  ? "Choose a folder in iCloud Drive, and the same one in the Mac app's Cloud saves. The save comes in when the game starts and goes out after each save; a save that is replaced is kept in save-backups."
                  : note)
+        }
+        .onAppear(perform: refresh)
+    }
+
+    private func refresh() {
+        var stale: ObjCBool = false
+        folder = dm_cloud_saves_path(&stale) ?? ""
+        if stale.boolValue && folder.isEmpty {
+            note = "The folder you chose before is no longer readable (the app was signed differently). Please choose it again."
+        }
+    }
+
+    private func pickFolder() {
+        guard !FolderPicker.isShowing else { return }
+        guard let top = FolderPicker.topViewController() else {
+            note = "The folder picker could not be opened."
+            fputs("launcher: cloud saves: no view controller to present the folder picker from\n", stderr)
+            return
+        }
+        dm_live_container_warn(top) {
+            guard !FolderPicker.isShowing, let top = FolderPicker.topViewController() else { return }
+            FolderPicker.present(from: top) { url in
+                guard let url else { return }   // cancelled
+                if dm_store_cloud_saves(url) {
+                    note = "Saved. The game uses this folder when you press Play."
+                    refresh()
+                } else {
+                    note = "That folder could not be remembered — try a different one."
+                }
+            }
+        }
+    }
+}
+
+/// UIDocumentPickerViewController for a folder, presented from UIKit. `done` gets the folder, or nil when the picker was cancelled; always on the main thread, once.
+private enum FolderPicker {
+    private static weak var current: UIDocumentPickerViewController?
+    /// True while the picker is on screen (a picker the system took away without a callback does not count, so the button never stays dead).
+    static var isShowing: Bool { current?.presentingViewController != nil }
+
+    static func topViewController() -> UIViewController? {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        var top = (windows.first { $0.isKeyWindow } ?? windows.first)?.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        return top
+    }
+
+    static func present(from top: UIViewController, done: @escaping (URL?) -> Void) {
+        // .open (not .import): the folder stays where it is and the bookmark keeps pointing at it.
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+        picker.allowsMultipleSelection = false
+        let delegate = Delegate(done: done)
+        picker.delegate = delegate
+        objc_setAssociatedObject(picker, &delegateKey, delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)   // the picker's delegate is weak: the picker keeps it alive
+        current = picker
+        fputs("launcher: cloud saves: folder picker opening\n", stderr)
+        top.present(picker, animated: true)
+    }
+
+    private static var delegateKey: UInt8 = 0
+
+    private final class Delegate: NSObject, UIDocumentPickerDelegate {
+        let done: (URL?) -> Void
+        init(done: @escaping (URL?) -> Void) { self.done = done }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            fputs("launcher: cloud saves: folder picked (\(urls.count))\n", stderr)
+            done(urls.first)
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            fputs("launcher: cloud saves: folder picker cancelled\n", stderr)
+            done(nil)
         }
     }
 }
@@ -46,199 +116,222 @@ private struct LauncherView: View {
     @ObservedObject var m: LauncherModel
     let play: () -> Void
     @State private var memory = os_proc_available_memory()
-    @State private var checking = false
-    @State private var check = 0   // which Play the running check is for: one the player went on from without it is dropped
-    @State private var report: SaveSyncReport?
-    @State private var asking: SaveSyncReport.Step?
-    @State private var pickingCloudFolder = false
-    @State private var cloudFolder = ""
-    @State private var cloudNote = ""
+    private var audio: LauncherAudio { .shared }   // the launcher's music and the Play sound (LauncherAudio.swift); shared, so it plays on after the launcher is gone
+    @State private var starting = false          // Play was pressed (a second tap does nothing)
+    @Environment(\.scenePhase) private var scenePhase
+    private let increasedLimit = dm_has_increased_memory_entitlement()   // fixed for the life of the process
+    private let donorEmbedded = dm_ram_donor_embedded()
+    private static let memorySection = "Memory"
+    private enum LayoutEditor: String, Identifiable {   // the layout editor on screen: the swipe gamepad's
+        case swipe
+        var id: String { rawValue }
+    }
+    @State private var layoutEditor: LayoutEditor?
+    @State private var ripple: HexRipple?   // the hexagon ripple on screen (Manage saves, once a save is confirmed)
+    @State private var modPage: [String] = []   // the pages pushed on the list: the mods page (modsPage) and a mod's settings page (its env): the navigation stack's path
+    private static let modsPage = "mods"   // not a DM_ name, so never a mod's env
+    private static let savesPage = "saves"   // the Manage saves page (SaveSlotsPage); likewise never a mod's env
+
+    // Opens the layout editor of the Swipe touch layout (GestureLayoutEditor.swift).
+    // Touchscreen Mode hides the swipe gamepad, so the button is not drawn while it is on
+    private var swipeEditorButton: some View {
+        Button { layoutEditor = .swipe } label: {
+            HStack {
+                Label("Edit swipe controls layout", systemImage: "formfitting.gamecontroller")
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    @ViewBuilder private var layoutEditorButtons: some View {
+        if m.values["DM_TOUCHSCREEN"] != "1" { swipeEditorButton }
+    }
+
+    // The Mods section is one button: the mods themselves, grouped by category, are on the page it opens (ModsBrowserPage)
+    private var modsSection: some View {
+        Section(LauncherModel.modsSection) {
+            Button { modPage.append(Self.modsPage) } label: {
+                HStack {
+                    Text("Browse mods")
+                    Spacer()
+                    if m.modsOn > 0 { Text("\(m.modsOn) on").foregroundStyle(.secondary) }
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+            }
+        }
+    }
+
+    private var savesSection: some View {
+        Section("Saves") {
+            Button { modPage.append(Self.savesPage) } label: {
+                HStack {
+                    Text("Manage saves")
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+            }
+        }
+    }
+
+    // The sections in the order shown: the list's own, with Memory right above Mods (last when the game has no mods). Memory always draws its two readouts, even when the list has no rows for it
+    private var sectionOrder: [String] {
+        var order = m.sections.filter { $0 != Self.memorySection }
+        order.insert(Self.memorySection, at: order.firstIndex(of: LauncherModel.modsSection) ?? order.count)
+        return order
+    }
+
+    private var memorySection: some View {
+        Section {
+            HStack {
+                Text("Memory available")
+                Spacer()
+                Text(ByteCountFormatter.string(fromByteCount: Int64(memory), countStyle: .memory)).monospacedDigit().foregroundStyle(.secondary)
+            }
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Increased memory limit")
+                    Text("com.apple.developer.kernel.increased-memory-limit").font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(increasedLimit ? "Yes" : "No").fontWeight(.semibold).foregroundStyle(increasedLimit ? Color.green : Color.red)
+            }
+            ForEach(m.topRows(in: Self.memorySection)) { s in SettingRow(s: s, m: m) }
+        } header: {
+            Text(Self.memorySection)
+        } footer: {
+            if !donorEmbedded { Text("This build has no LoRRamDonor extension, so Extend Memory Usage has no effect.") }
+        }
+    }
 
     var body: some View {
         GeometryReader { geometry in
-            // Landscape: the game's name and Play on the left third, the settings beside them; upright (Rotation, an iPad turned), the name and Play above the settings
-            if geometry.size.width >= geometry.size.height {
-                HStack(spacing: 0) {
-                    header(icon: 96)
-                        .padding(16)
-                        .frame(width: geometry.size.width / 3, height: geometry.size.height)
-                    settingsList.frame(width: geometry.size.width * 2 / 3)
+            HStack(spacing: 0) {
+                VStack(spacing: 16) {
+                    VStack(spacing: 16) {   // the picture and texts bend with the ripple; the Play button does not
+                        if let thumbnail = launcherThumbnail() {   // the game's own picture (dm/ios/Resources/LauncherThumbnail.png), shown whole
+                            Image(uiImage: thumbnail).resizable().scaledToFit()
+                                .frame(maxWidth: .infinity, maxHeight: 150)
+                                .accessibilityHidden(true)
+                        } else if let icon = appIcon() {
+                            Image(uiImage: icon).resizable().frame(width: 96, height: 96)
+                                .clipShape(RoundedRectangle(cornerRadius: 22))
+                                .accessibilityHidden(true)
+                        }
+                        Text((info("CFBundleDisplayName") as? String) ?? "Game")
+                            .font(PillArt.font(28, relativeTo: .title)).multilineTextAlignment(.center)
+                        Text("Version \((info("CFBundleShortVersionString") as? String) ?? "")")
+                            .font(PillArt.font(16, relativeTo: .callout)).foregroundStyle(.secondary)
+                        if let nx = info("NXVersion") as? String, !nx.isEmpty {
+                            Text("LoR NX v\(nx)").font(PillArt.font(16, relativeTo: .callout)).foregroundStyle(.secondary)
+                        }
+                    }
+                    .hexRippleDistortion()
+                    playButton
                 }
-            } else {
-                VStack(spacing: 0) {
-                    header(icon: 64).padding(.horizontal, 16).padding(.vertical, 12)
-                    settingsList
+                .padding(16)
+                .frame(width: geometry.size.width / 3, height: geometry.size.height)
+                NavigationStack(path: $modPage) {
+                    List {
+                        ForEach(sectionOrder, id: \.self) { section in
+                            if section == Self.memorySection {
+                                memorySection
+                            } else if section == LauncherModel.modsSection {
+                                if !m.topRows(in: section).isEmpty { modsSection }
+                            } else {
+                                let rows = m.topRows(in: section)
+                                if !rows.isEmpty {
+                                    Section(section) {
+                                        ForEach(rows) { s in SettingRow(s: s, m: m) }
+                                        if section == "Controls" { layoutEditorButtons }
+                                    }
+                                }
+                            }
+                        }
+                        if m.rows(in: "Controls").isEmpty {   // a game with no controls settings still gets the editor
+                            Section("Controls") { layoutEditorButtons }
+                        }
+                        savesSection
+                        Section {
+                            Button("Reset to tested defaults") { m.reset() }
+                                .disabled(!m.changed)
+                        } footer: {
+                            Text("Brings back all settings this game was tested with.")
+                        }
+                        CloudSavesSection()
+                    }
+                    .listStyle(.insetGrouped)
+                    .contentMargins(.horizontal, 12, for: .scrollContent)
+                    .navigationTitle("Settings")   // the back button of a mod's page reads this; the list itself has no navigation bar
+                    .toolbar(.hidden, for: .navigationBar)
+                    .navigationDestination(for: String.self) { env in
+                        if env == Self.modsPage { ModsBrowserPage(m: m) { modPage.append($0) } }
+                        else if env == Self.savesPage { SaveSlotsPage { tile, icon in startRipple(tile: tile, icon: icon) } }
+                        else if let mod = m.settings.first(where: { $0.env == env }) { ModSettingsPage(mod: mod, m: m) }
+                    }
                 }
+                .frame(width: geometry.size.width * 2 / 3)
             }
+        }
+        .fullScreenCover(item: $layoutEditor) { editor in
+            switch editor {
+            case .swipe: GestureLayoutEditorView(dedicatedB: m.values["DM_DEDICATED_B"] == "1", stylized: m.values["DM_STYLIZED_CONTROLS"] == "1")
+            }
+        }
+        .environment(\.hexRipple, ripple)   // the parts that distort with the ripple read it (HexRippleDistortion)
+        .overlay {   // over the whole launcher, Play column included
+            GeometryReader { proxy in
+                if let r = ripple { HexRippleView(ripple: r, corner: proxy.frame(in: .global).origin) }
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+        }
+        .onChange(of: modPage) { old, new in   // the Manage saves page was dismissed (back button or swipe)
+            if old.contains(Self.savesPage) && !new.contains(Self.savesPage) { audio.playEffect("Page_Turn") }
         }
         .preferredColorScheme(.dark)
-        // Native fileImporter above the landscape/portrait split: presents UIDocumentPickerViewController directly (not embedded as a child of a SwiftUI sheet host), avoids per-row Section modifiers (LNPANDY/NX2Apple#315), and keeps picker identity across orientation changes (seedds/nxnative#3278).
-        .fileImporter(isPresented: $pickingCloudFolder, allowedContentTypes: [.folder]) { result in
-            switch result {
-            case .success(let url):
-                if dm_store_cloud_saves(url) {
-                    cloudNote = "Saved. The game uses this folder when you press Play."
-                    refreshCloudSaves()
-                } else {
-                    cloudNote = "That folder could not be remembered — try a different one."
-                }
-            case .failure(let error):
-                let ns = error as NSError
-                if error is CancellationError || (ns.domain == NSCocoaErrorDomain && ns.code == NSUserCancelledError) { return }
-                fputs("launcher: cloud-save folder picker failed: \(error.localizedDescription)\n", stderr)
-                cloudNote = "That folder could not be opened — try a different one."
-            }
+        .onAppear {
+            audio.startMusic()
+            DispatchQueue.global(qos: .utility).async { _ = SaveSlot.icons; audio.preloadEffects() }   // the Saves page's pictures and sounds, ready before it opens
         }
-        .confirmationDialog(SaveSyncReport.chooseTitle, isPresented: isAsking(.choose), titleVisibility: .visible, presenting: report) { r in
-            Button(r.localLabel(here: "iPhone")) { go(r.localChoice) }
-            Button(r.cloudLabel) { go(r.cloudChoice) }
-            Button("Cancel", role: .cancel) {}
-        } message: { r in Text(r.chooseMessage(here: "iPhone")) }
-        .confirmationDialog(SaveSyncReport.unreadableTitle, isPresented: isAsking(.unreadable), titleVisibility: .visible, presenting: report) { r in
-            Button("Play This iPhone's Save") { go("offline") }   // the mount does not wait for the cloud again
-            Button("Try Again") { DispatchQueue.main.async { start() } }
-            Button("Cancel", role: .cancel) {}
-        } message: { r in Text(r.unreadableMessage(here: "iPhone")) }
-        .confirmationDialog(SaveSyncReport.missingTitle, isPresented: isAsking(.missing), titleVisibility: .visible, presenting: report) { r in
-            Button("Try Again") { DispatchQueue.main.async { start() } }
-            Button("Play Without Sending") { go("offline") }   // this iPhone's save, not sent: the next start compares again
-            Button(r.sendLabel(here: "iPhone"), role: .destructive) { go(r.localChoice) }   // local:none
-            Button("Cancel", role: .cancel) {}
-        } message: { r in Text(r.missingMessage(here: "iPhone")) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { audio.resumeMusic() } else { audio.pauseMusic() }
+        }
         .task {
             while !Task.isCancelled {
-                memory = os_proc_available_memory()
+                if !FolderPicker.isShowing && !modPage.contains(Self.savesPage) { memory = os_proc_available_memory() }   // no re-render of the launcher under the folder picker
                 try? await Task.sleep(for: .seconds(2))
             }
         }
-        // Rotation turns the screen as soon as it is picked, before Play (front_ios.m dm_rotation_set); the saved pick at once when the screen shows
-        .onAppear {
-            refreshCloudSaves()
-            if let v = m.values["DM_ROTATION"] { dm_rotation_set(v) }
-        }
-        .onChange(of: m.values["DM_ROTATION"]) { _, v in if let v { dm_rotation_set(v) } }
     }
 
-    private func refreshCloudSaves() {
-        var stale: ObjCBool = false
-        cloudFolder = dm_cloud_saves_path(&stale) ?? ""
-        if stale.boolValue && cloudFolder.isEmpty {
-            cloudNote = "The folder you chose before is no longer readable. Please choose it again."
+    // Manage saves confirmed a save: the ripple spreads from the tile (global frame) for HexRippleTiming.duration, then is gone
+    private func startRipple(tile: CGRect, icon: UIImage?) {
+        let r = HexRipple(tile: tile, icon: icon)
+        ripple = r
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(HexRippleTiming.duration + 0.1))
+            if ripple == r { ripple = nil }
         }
-    }
-
-    private func header(icon size: CGFloat) -> some View {
-        VStack(spacing: size > 64 ? 16 : 8) {
-            if let icon = appIcon() {
-                Image(uiImage: icon).resizable().frame(width: size, height: size)
-                    .clipShape(RoundedRectangle(cornerRadius: size * 22 / 96))
-                    .accessibilityHidden(true)
-            }
-            Text((info("CFBundleDisplayName") as? String) ?? "Game")
-                .font(.title.weight(.bold)).multilineTextAlignment(.center)
-            Text("Version \((info("CFBundleShortVersionString") as? String) ?? "")")
-                .font(.callout).foregroundStyle(.secondary)
-            playButton
-        }
-    }
-
-    private var settingsList: some View {
-        List {
-            ForEach(m.sections, id: \.self) { section in
-                let rows = m.rows(in: section)
-                if !rows.isEmpty {
-                    Section(section) {
-                        ForEach(rows) { SettingRow(s: $0, m: m) }
-                    }
-                }
-            }
-            Section {
-                Button("Reset to tested defaults") { m.reset() }
-                    .disabled(!m.changed)
-            } footer: {
-                Text("Brings back all settings this game was tested with.")
-            }
-            // The background save check reads the selected folder until it returns.
-            CloudSavesSection(
-                checking: checking,
-                folder: cloudFolder,
-                note: cloudNote,
-                choose: { pickingCloudFolder = true },
-                clear: { dm_clear_cloud_saves(); refreshCloudSaves(); cloudNote = "" }
-            )
-            if PrewarmManifestUpdate.available || PrewarmUpload.available {
-                Section {
-                    if PrewarmManifestUpdate.available { PrewarmManifestSetting() }
-                    if PrewarmUpload.available { PrewarmUploadSetting() }
-                }
-            }
-            Section {
-                HStack {
-                    Text("Memory available")
-                    Spacer()
-                    Text(ByteCountFormatter.string(fromByteCount: Int64(memory), countStyle: .memory)).monospacedDigit().foregroundStyle(.secondary)
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .contentMargins(.horizontal, 12, for: .scrollContent)
     }
 
     @ViewBuilder var playButton: some View {
-        let button = Button(action: start) { Text("Play").font(.title3.weight(.semibold)).frame(maxWidth: 220) }.controlSize(.large).disabled(checking)
-        if #available(iOS 26.0, *) { button.buttonStyle(.glassProminent) } else { button.buttonStyle(.borderedProminent) }
-        if checking {
-            VStack(spacing: 6) {
-                HStack(spacing: 6) { ProgressView(); Text("Checking the cloud save…").font(.callout).foregroundStyle(.secondary) }
-                Button("Play Without It") { check += 1; go("offline") }.font(.callout)
-            }
-        }
+        Button(action: pressPlay) { Text("Play") }
+            .buttonStyle(PillButtonStyle(height: 52))
+            .disabled(starting)
     }
 
-    private func isAsking(_ step: SaveSyncReport.Step) -> Binding<Bool> {
-        Binding(get: { asking == step }, set: { if !$0 && asking == step { asking = nil } })
-    }
-
-    /// Play, once the cloud's save is compared with this iPhone's (save_sync_report, SaveSyncReport): a save that changed on both sides is the player's pick, not the
-    /// newer file's, and a cloud save that did not come is said so before the game starts without it.
-    private func start() {
-        dm_cloud_saves_env()   // DM_SAVE_SYNC from the picked folder, as the game's mount will read it (front_ios.m calls it again at the start)
-        let folder = getenv("DM_SAVE_SYNC").map { String(cString: $0) }
-        guard let folder, SaveSyncReport.syncEnabled(folder) else { go(nil); return }
-        check += 1; checking = true; asking = nil
-        let mine = check
-        DispatchQueue.global(qos: .userInitiated).async {
-            let r = Self.compare(folder: folder)
-            DispatchQueue.main.async {
-                guard checking, check == mine else { return }   // the player played without it
-                checking = false
-                switch SaveSyncReport.step(r) {
-                case .play(let choice): go(choice)
-                case let step: report = r; asking = step
-                }
-            }
-        }
-    }
-
-    /// Blocks while the cloud's file downloads (SaveSyncReport.waitMs at most). nil: no report (the host then decides as it always did)
-    private static func compare(folder: String) -> SaveSyncReport? {
-        // getenv, not ProcessInfo.environment: main.m sets DM_SAVE and applies env.txt after that snapshot
-        guard let save = getenv("DM_SAVE") else { fputs("launcher: save sync: no DM_SAVE\n", stderr); return nil }
-        var buf = [CChar](repeating: 0, count: 1024)
-        let r = folder.withCString { save_sync_report(save, dm_save_title(), $0, SaveSyncReport.waitMs, &buf, buf.count) }
-        guard r == 0 else {
-            fputs("launcher: save sync: no report on \(String(cString: save))\n", stderr)
-            return nil
-        }
-        let line = String(cString: buf)
-        fputs("launcher: save sync: \(line)\n", stderr)
-        return SaveSyncReport(line: line)
-    }
-
-    private func go(_ choice: String?) {
-        asking = nil
-        if let choice { setenv("DM_SAVE_SYNC_CHOICE", choice, 1); fputs("launcher: DM_SAVE_SYNC_CHOICE=\(choice)\n", stderr) }
+    // Play: the music stops and the dice sound plays out, while the game starts at once (the audio does not hold it up)
+    private func pressPlay() {
+        guard !starting else { return }
+        starting = true
+        audio.rollAndStopMusic()
         play()
+    }
+
+    private func launcherThumbnail() -> UIImage? {
+        guard let path = Bundle.main.path(forResource: "LauncherThumbnail", ofType: "png") else { return nil }
+        return UIImage(contentsOfFile: path)
     }
 
     private func appIcon() -> UIImage? {
@@ -252,14 +345,12 @@ private struct LauncherView: View {
 // Shows the launcher over the root view controller and calls done once the settings are in the environment; false (done is not called) when there is no launcher
 @_cdecl("dm_show_launcher")
 public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @convention(c) () -> Void) -> Bool {
-    // a game of several programs (main.m): the running program's settings, in its dm/p<N>
-    let dir = getenv("DM_APP_DM").map { URL(fileURLWithPath: String(cString: $0)) } ?? Bundle.main.resourceURL?.appendingPathComponent("dm")
-    guard let url = dir?.appendingPathComponent("launcher.json"), let data = try? Data(contentsOf: url) else { return false }
+    guard let url = Bundle.main.resourceURL?.appendingPathComponent("dm/launcher.json"), let data = try? Data(contentsOf: url) else { return false }
     guard let file = try? JSONDecoder().decode(SettingsFile.self, from: data), !file.settings.isEmpty else { fputs("[RED] launcher: dm/launcher.json cannot be read; starting the game\n", stderr); return false }
+    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); LauncherModel(file.settings).applySaved(); return false }
+    let parent = Unmanaged<UIViewController>.fromOpaque(viewController).takeUnretainedValue()
     let model = LauncherModel(file.settings)
     gameMenuModel = model   // the in-game menu shows and saves the same choices (GameMenu.swift)
-    if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.apply(persist: false); return false }
-    let parent = Unmanaged<UIViewController>.fromOpaque(viewController).takeUnretainedValue()
     var host: UIViewController?
     let view = LauncherView(m: model) {
         guard let h = host else { return }
@@ -267,7 +358,7 @@ public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @c
         model.apply()
         h.dismiss(animated: false) { done() }
     }
-    let h = DmHostingController(rootView: view)
+    let h = UIHostingController(rootView: view)
     h.modalPresentationStyle = .fullScreen
     host = h
     parent.present(h, animated: false)
