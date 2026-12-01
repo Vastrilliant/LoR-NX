@@ -189,8 +189,12 @@ elif ue_why.startswith('[RED] '): print(f'[RED] {NAME}: {ue_why[6:]}: Unreal\'s 
 # Observation gate OBS_UE_REGION goes on that store (below), the size register in the gate number's upper bits: the host gives the region what the alias region has room for there
 # (dm/host/hle_svc.c "Unreal's engine region"), where the engine would ask for 62 GB (16 GB in Unreal Engine 4.18)
 import ue_region
-UE_REGION, UE_REGION_REG, ue_region_why = ue_region.find(bytes(IMG), TEXT_END, RO_OFF, DATA_OFF) if NAME == 'main' else (None, None, '')
-if UE_REGION is not None: print(f'{NAME}: {ue_region_why}')
+UE_REGION, UE_REGION_REG, UE_REGION_X1, UE_REGION_CALL, ue_region_why = ue_region.find(bytes(IMG), TEXT_END, RO_OFF, DATA_OFF) if NAME == 'main' else (None, None, None, None, '')
+if UE_REGION is not None:
+    print(f'{NAME}: {ue_region_why}')
+    if UE_REGION_X1 is not None:
+        cuts.append((UE_REGION_X1, bytes(IMG[UE_REGION_X1:UE_REGION_X1 + 4]).hex(), struct.pack('<I', MOVX(1, UE_REGION_REG)).hex(), f'{ue_region_why}: x1 set again after the size store → mov x1, x{UE_REGION_REG}, so the request takes the size the gate gave (ue_region.py)'))
+        struct.pack_into('<I', IMG, UE_REGION_X1, MOVX(1, UE_REGION_REG))
 elif ue_region_why.startswith('[RED] '): print(f'[RED] {NAME}: {ue_region_why[6:]}: the engine asks for its whole default region')
 
 md = Cs(CS_ARCH_ARM64, CS_MODE_ARM); md.detail = True
@@ -1670,6 +1674,7 @@ with open(P('fixups.tsv'), 'w') as f:
     if FS_STATE_OFF: f.write(f'# FPS_STATE_OFF\t{FS_STATE_OFF:#x}\n')   # frame step state page (FRAME_STEP): the loader writes the target fps there
     if UE_CALLS: f.write(f'# UE_MALLOC_VT\t{UE_VT:#x}\n# UE_MALLOC_SLOT\t{UE_SLOT:#x}\n')   # Unreal's FMallocBinned3 (ue_malloc.py): its vtable and the slot of its name getter, which names the slot layout
     if UE_CALLS and UE_PUB: f.write(f'# UE_MALLOC_PUB_OBJ\t{UE_PUB[0]:#x}\n# UE_MALLOC_PUB_GOT\t{UE_PUB[1]:#x}\n')
+    if UE_REGION is not None: f.write(f'# UE_REGION_RET\t{UE_REGION_CALL + 4:#x}\n')
     for n, o in UE_CVARS.items(): f.write(f'# UE_CVAR:{n}\t{o:#x}\n')   # Unreal console variables (ue_cvar.py): the TAutoConsoleVariable registered under each name
     if RENDER_SCALE: f.write('# RENDER_SCALE\t1\n')   # a render-scale stub reads state +0x10 (the loader ignores the key; dm/games/settings.py offers the setting by it)
     if NAME == 'main':
