@@ -274,9 +274,10 @@ if [ -n "${DM_ENTITLEMENTS-default}" ]; then
   t "entitlements in the executable's ad-hoc signature (the install tool re-signs and keeps them)"
 fi
 P=Payload/DmIOS.app
-SKIP=(--skip $P/_CodeSignature --skip $P/embedded.mobileprovision --skip $P/msl --skip $P/aoc --skip $P/romfs --skip $P/romfs.img --skip $P/romfs.id --skip $P/html --skip $P/jit --skip $P/romfs_programs)
+SKIP=(--skip $P/_CodeSignature --skip $P/embedded.mobileprovision --skip $P/msl --skip $P/msl.id --skip $P/aoc --skip $P/romfs --skip $P/romfs.img --skip $P/romfs.id --skip $P/html --skip $P/jit --skip $P/romfs_programs)
 if [ -n "${PROGRAMS_TSV:-}" ]; then   # each program's shader libraries, RomFS, offline HTML pages and nn::jit image under its own folder
   [ "${DM_COPY_ROMFS:-YES}" != NO ] || die "DM_COPY_ROMFS=NO: a game of several programs keeps its programs' files in the app"
+  [ "${DM_COPY_SHADERS:-YES}" != NO ] || die "DM_COPY_SHADERS=NO: a game of several programs keeps its programs' shader libraries in the app"
   MAPS=("$P=$APP")
   if [ -n "$AOC" ] && [ -d "$AOC" ]; then MAPS+=("$P/aoc=$AOC"); fi
   while IFS= read -r row; do prog_set "$row"; SKIP+=(--skip "$P/p$PN")
@@ -300,8 +301,17 @@ if [ "${DM_COPY_ROMFS:-YES}" = NO ]; then
 elif [ -f "$ROMFS" ]; then MAPS=("$P/romfs.img=$ROMFS"); else MAPS=("$P/romfs=$ROMFS"); fi
 if [ -n "$AOC" ] && [ -d "$AOC" ]; then MAPS+=("$P/aoc=$AOC"); t "add-on content: $(ls "$AOC" | tr '\n' ' ')"; fi
 if [ -n "${PSO:-}" ]; then MAPS+=("$P/pso=$PSO"); fi
-MAPS+=("$P/msl/$MSLDIR=$MSL_IOS/$MSLDIR" "$P=$APP")
+if [ "${DM_COPY_SHADERS:-YES}" = NO ]; then
+  [ "$GFXAPI" != nvn ] || [ ! -s "$GD/gl_capture.tsv" ] || die "DM_COPY_SHADERS=NO: this game's OpenGL capture libraries stay in the app"
+  t "no shader libraries in the IPA (DM_COPY_SHADERS=NO): the app takes Documents/msl (scripts/push_shaders.sh)"
+  STAGE_SKIP=(); [ -n "${PSO:-}" ] || [ "${IOS_PULL:-1}" = 1 ] || STAGE_SKIP=(--skip-suffix _bp.metallib)
+  rm -rf "$O/shaders" && mkdir -p "$O" || die "mkdir $O"
+  MSL_LINE=$("${DM_PYTHON:-python3}" -I "$DM/tools/msl_id.py" --stage "$MSL_IOS" "$MSLDIR" "$O/shaders" ${STAGE_SKIP[@]+"${STAGE_SKIP[@]}"}) || die "staging $MSL_IOS/$MSLDIR (dm/tools/msl_id.py)"
+  MAPS+=("$P/msl.id=$O/shaders/msl/msl.id" "$P=$APP")
+  t "shader libraries: $MSL_LINE, staged at $O/shaders/msl"
+else MAPS+=("$P/msl/$MSLDIR=$MSL_IOS/$MSLDIR" "$P=$APP")
 if [ "$GFXAPI" = nvn ] && [ -s "$GD/gl_capture.tsv" ]; then MAPS+=("$P/msl/gl=$MSL_IOS/gl"); fi
+fi
   if [ -d "$(dirname "$ROMFS")/html" ]; then MAPS+=("$P/html=$(dirname "$ROMFS")/html"); t "offline HTML pages: $(dirname "$ROMFS")/html"; fi   # beside its RomFS, where the host finds them (hle_web.c)
   if [ -d "$(dirname "$ROMFS")/jit" ]; then MAPS+=("$P/jit=$(dirname "$ROMFS")/jit"); t "nn::jit image: $(dirname "$ROMFS")/jit"; fi
   # the RomFS of the application's other programs (scripts/pack_nup.py: a Switch 2 Edition's Switch 1 program), which the game mounts by program index; in the app also with DM_COPY_ROMFS=NO (main.m)

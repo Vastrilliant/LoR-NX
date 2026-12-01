@@ -33,6 +33,7 @@
 #include <stdatomic.h>
 #import "DmLayout.h"
 #import "DmGameMenu.h"
+#import "DmGesture.h"
 
 enum { B_A = 0, B_B, B_X, B_Y, B_LS, B_RS, B_L, B_R, B_ZL, B_ZR, B_PLUS, B_MINUS, B_LEFT, B_UP, B_RIGHT, B_DOWN, B_N };
 enum { C_NONE = 0, C_STICK, C_DPAD, C_FACE, C_BTN, C_GAME };   // which control a touch holds; C_GAME: none, the touch goes to the game's touch screen (finger slot << 8)
@@ -40,10 +41,25 @@ enum { C_NONE = 0, C_STICK, C_DPAD, C_FACE, C_BTN, C_GAME };   // which control 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static uint64_t g_touch_btn, g_shake_btn;
 static int32_t g_touch_lx, g_touch_ly, g_touch_rx, g_touch_ry;
+static uint64_t g_gesture_btn;
+static int32_t g_gesture_rx, g_gesture_ry;
 static void publish(void) {   // the touch gamepad and the shake; the host ORs them with player 1's controller and takes whichever stick is deflected more (hle_hid.c)
     pthread_mutex_lock(&g_mu);
-    dm_input_set(g_touch_btn | g_shake_btn, g_touch_lx, g_touch_ly, g_touch_rx, g_touch_ry);
+    BOOL swipe = g_gesture_rx || g_gesture_ry;
+    dm_input_set(g_touch_btn | g_shake_btn | g_gesture_btn, g_touch_lx, g_touch_ly, swipe ? g_gesture_rx : g_touch_rx, swipe ? g_gesture_ry : g_touch_ry);
     pthread_mutex_unlock(&g_mu);
+}
+void dm_gesture_button(uint64_t mask, int pressed) {
+    pthread_mutex_lock(&g_mu);
+    if (pressed) g_gesture_btn |= mask; else g_gesture_btn &= ~mask;
+    pthread_mutex_unlock(&g_mu);
+    publish();
+}
+void dm_gesture_stick(int32_t x, int32_t y) {
+    pthread_mutex_lock(&g_mu);
+    g_gesture_rx = x; g_gesture_ry = y;
+    pthread_mutex_unlock(&g_mu);
+    publish();
 }
 
 // ---- Shaking the phone ----
@@ -923,9 +939,9 @@ void dm_gamepad_active(void) {   // On become active: motion_apple.h, Switch 2 t
 }
 void dm_gamepad_inactive(void) {   // On resign active: pause Switch 2 input until become active, and release everything held
     dispatch_async(dispatch_get_main_queue(), ^{ g_s2_off = 1; dm_switch2_active(0); [g_view reset]; pads_release(); });
-    pthread_mutex_lock(&g_mu); g_shake_btn = 0; pthread_mutex_unlock(&g_mu); publish();
+    pthread_mutex_lock(&g_mu); g_shake_btn = 0; g_gesture_btn = 0; g_gesture_rx = g_gesture_ry = 0; pthread_mutex_unlock(&g_mu); publish();
 }
 void dm_gamepad_reset(void) {   // Release everything held (e.g. an in-app alert such as front_user_select, which does not resign active)
     dispatch_async(dispatch_get_main_queue(), ^{ [g_view reset]; pads_release(); });
-    pthread_mutex_lock(&g_mu); g_shake_btn = 0; pthread_mutex_unlock(&g_mu); publish();
+    pthread_mutex_lock(&g_mu); g_shake_btn = 0; g_gesture_btn = 0; g_gesture_rx = g_gesture_ry = 0; pthread_mutex_unlock(&g_mu); publish();
 }

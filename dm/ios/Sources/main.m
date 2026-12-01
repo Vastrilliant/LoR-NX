@@ -124,6 +124,56 @@ static void romfs_identity_report(NSString *doc) {
     fprintf(stderr, "[RED] boot: %s\n", detail);
 }
 
+static int romfs_archive_kind(NSString *path) {
+    static const unsigned char sevenZ[6] = {'7', 'z', 0xBC, 0xAF, 0x27, 0x1C};
+    unsigned char m[6] = {0};
+    FILE *f = fopen(path.fileSystemRepresentation, "rb");
+    if (!f) return DM_SETUP_OK;
+    size_t n = fread(m, 1, sizeof m, f);
+    fclose(f);
+    if (n >= 4 && m[0] == 'P' && m[1] == 'K' && m[2] == 3 && m[3] == 4) return DM_SETUP_ROMFS_ZIPPED;
+    if (n >= 6 && !memcmp(m, sevenZ, sizeof sevenZ)) return DM_SETUP_ROMFS_7Z;
+    return DM_SETUP_OK;
+}
+static int romfs_diagnose(NSString *doc) {
+    NSMutableArray<NSString *> *found = [NSMutableArray array];
+    for (NSString *n in [NSFileManager.defaultManager contentsOfDirectoryAtPath:doc error:nil]) {
+        NSString *l = n.lowercaseString;
+        if ([l isEqualToString:@"romfs.img"] || [l isEqualToString:@"romfs.zip"] || [l isEqualToString:@"romfs.7z"] || [l isEqualToString:@"romfs.img.zip"] || [l isEqualToString:@"romfs.img.7z"])
+            [found addObject:[doc stringByAppendingPathComponent:n]];
+    }
+    for (NSString *p in found) {
+        int kind = romfs_archive_kind(p);
+        if (kind != DM_SETUP_OK) return kind;
+    }
+    return found.count ? DM_SETUP_ROMFS_CORRUPT : DM_SETUP_ROMFS_MISSING;
+}
+static NSString *msl_locate(NSString *doc, NSString *res, int *problem) {
+    *problem = DM_SETUP_OK;
+    NSCharacterSet *blank = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+    NSString *want = [[NSString stringWithContentsOfFile:[res stringByAppendingPathComponent:@"msl.id"] encoding:NSUTF8StringEncoding error:nil] stringByTrimmingCharactersInSet:blank];
+    if (!want.length) return [res stringByAppendingPathComponent:@"msl"];
+    NSString *dir = [doc stringByAppendingPathComponent:@"msl"];
+    unsigned long long files = 0, bytes = 0;
+    NSDirectoryEnumerator *en = [NSFileManager.defaultManager enumeratorAtPath:dir];
+    for (NSString *rel in en) {
+        if ([rel.lastPathComponent hasPrefix:@"."]) { [en skipDescendants]; continue; }
+        if ([rel isEqualToString:@"msl.id"]) continue;
+        NSDictionary *attrs = en.fileAttributes;
+        if (![attrs.fileType isEqualToString:NSFileTypeRegular]) continue;
+        files++; bytes += attrs.fileSize;
+    }
+    if (!files) { *problem = DM_SETUP_SHADERS_MISSING; return nil; }
+    NSString *have = [[NSString stringWithContentsOfFile:[dir stringByAppendingPathComponent:@"msl.id"] encoding:NSUTF8StringEncoding error:nil] stringByTrimmingCharactersInSet:blank];
+    unsigned long long haveFiles = 0, haveBytes = 0; char tree[32] = {0};
+    if (!have.length || sscanf(have.UTF8String, "DMMSLID1 files=%llu bytes=%llu tree=%16s", &haveFiles, &haveBytes, tree) != 3 || files < haveFiles || bytes < haveBytes) {
+        *problem = DM_SETUP_SHADERS_INCOMPLETE; return nil;
+    }
+    if (![have isEqualToString:want]) { *problem = DM_SETUP_SHADERS_OTHER_BUILD; return nil; }
+    if (files != haveFiles || bytes != haveBytes) { *problem = DM_SETUP_SHADERS_INCOMPLETE; return nil; }
+    return dir;
+}
+
 // The sha256 of the RomFS.img the app is made for (the file, not the packed index that romfs.id covers): shown with the corrupt-image message, so a player can check a download
 #define DM_ROMFS_SHA256 "6ba453130b0a45d12fc02355a71488f44d2099d5611398c6484f53e7c815a0f9"
 static const char *setup_text(int problem) {
@@ -143,9 +193,15 @@ static const char *setup_text(int problem) {
 // Sets g_setup_problem and g_boot_message; the paths are returned for boot_env
 static int g_setup_problem;
 int front_ios_setup_problem(void) { return g_setup_problem; }
+static void setup_fail(int problem) {
+    g_setup_problem = problem;
+    const char *text = setup_text(problem);
+    snprintf(g_boot_message, sizeof g_boot_message, "%s", text ? text : "");
+    if (text) fprintf(stderr, "[RED] boot: setup: %s\n", text);
+}
 static void setup_check(NSString *doc, NSString *res, NSString **romfs_out, NSString **msl_out) {
     int romfs_problem = DM_SETUP_OK, msl_problem = DM_SETUP_OK;
-    NSString *romfs = romfs_locate();
+    NSString *romfs = romfs_locate(nil);
     if (!romfs) { romfs_problem = romfs_diagnose(doc); romfs_identity_report(doc); fprintf(stderr, "boot: game files not found (Documents/romfs.img, Documents/romfs or <App>/romfs)\n"); }
     NSString *msl = getenv("DM_MSL_DIR") ? @(getenv("DM_MSL_DIR")) : msl_locate(doc, res, &msl_problem);   // a DM_MSL_DIR set at launch or by an env file wins
     g_setup_problem = msl_problem ? msl_problem : romfs_problem;
@@ -224,10 +280,8 @@ static int boot_env(void) {
     fprintf(stderr, "boot: game language %s\n", getenv("DM_LANG") ?: "en-US");
     setenv("DM_SAVE", [doc stringByAppendingPathComponent:@"save"].fileSystemRepresentation, 0);
     setenv("DM_TEMP", [doc stringByAppendingPathComponent:@"temp"].fileSystemRepresentation, 0);
-    NSString *dm = [res stringByAppendingPathComponent:@"dm"];
-    setenv("DM_NVN_SHMAP", [dm stringByAppendingPathComponent:@"shader_map.tsv"].fileSystemRepresentation, 0);
-    setenv("DM_MSL_DIR", [[res stringByAppendingPathComponent:@"msl"] fileSystemRepresentation], 0);
-    fprintf(stderr, "boot: shader libraries %s\n", [[res stringByAppendingPathComponent:@"msl"] fileSystemRepresentation]);
+    NSString *dm = program_env();
+    if (!dm) { dm_session_events_end_boot_failed(); return 0; }
     setenv("DM_FONT_DIR", [dm stringByAppendingPathComponent:@"font"].fileSystemRepresentation, 0);   // Shared-font stand-ins (standard.ttf / nintendo_ext.ttf): iOS lacks the macOS font path
     NSString *modromfs = [res stringByAppendingPathComponent:@"modromfs"];   // the RomFS files of the mods, one folder per mod (build_ipa.sh); the host adds the folder of each mod that is switched on to the RomFS overlay (hle_fs.c)
     BOOL is_dir = NO; if ([fm fileExistsAtPath:modromfs isDirectory:&is_dir] && is_dir) setenv("DM_MODS_ROMFS_DIR", modromfs.fileSystemRepresentation, 0);
@@ -251,7 +305,10 @@ static int boot_env(void) {
 static NSString *program_env(void) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0], *res = NSBundle.mainBundle.resourcePath;
-    NSString *dmdir = [res stringByAppendingPathComponent:@"dm"], *msl = [res stringByAppendingPathComponent:@"msl"], *prog = nil;
+    NSString *dmdir = [res stringByAppendingPathComponent:@"dm"], *prog = nil;
+    int msl_problem = DM_SETUP_OK;
+    NSString *msl = getenv("DM_MSL_DIR") ? @(getenv("DM_MSL_DIR")) : msl_locate(doc, res, &msl_problem);
+    if (!msl) { setup_fail(msl_problem); return nil; }
     NSString *plist = [NSString stringWithContentsOfFile:[dmdir stringByAppendingPathComponent:@"programs.txt"] encoding:NSUTF8StringEncoding error:nil];
     if (plist) {
         NSArray *have = [plist componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -270,7 +327,10 @@ static NSString *program_env(void) {
         fprintf(stderr, "boot: program %d of %s (%zu bytes of launch parameter)\n", n, [[plist stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String, d.length > 4 ? (size_t)d.length - 4 : 0);
     }
     NSString *romfs = romfs_locate(prog);
-    if (!romfs) return nil;
+    if (!romfs) {
+        if (!prog) { setup_fail(romfs_diagnose(doc)); romfs_identity_report(doc); }
+        return nil;
+    }
     fprintf(stderr, "boot: game files %s\n", romfs.fileSystemRepresentation);
     setenv("DM_ROMFS", romfs.fileSystemRepresentation, 0);
     // The RomFS of the application's other programs (scripts/pack_nup.py, a Switch 2 Edition's Switch 1 program), which the game mounts by program index (hle_fs.c): in the app beside its
@@ -279,6 +339,7 @@ static NSString *program_env(void) {
     if ([fm fileExistsAtPath:sib]) setenv("DM_ROMFS_PROGRAMS", sib.fileSystemRepresentation, 0);
     setenv("DM_NVN_SHMAP", [dmdir stringByAppendingPathComponent:@"shader_map.tsv"].fileSystemRepresentation, 0);
     setenv("DM_MSL_DIR", msl.fileSystemRepresentation, 0);
+    fprintf(stderr, "boot: shader libraries %s\n", msl.fileSystemRepresentation);
     NSString *control = [dmdir stringByAppendingPathComponent:@"control.nacp"];   // the game's control data (build_ipa.sh program_tables; hle_fs.c control_read)
     if ([fm fileExistsAtPath:control]) setenv("DM_CONTROL_NACP", control.fileSystemRepresentation, 0);
     return dmdir;
