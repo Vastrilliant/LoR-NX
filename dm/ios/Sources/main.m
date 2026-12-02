@@ -2,12 +2,15 @@
 // The game files (RomFS) ship inside the App at <App>/romfs; Documents/romfs.img (one image, scripts/push_romfs.sh; its name in any letter case) or a Documents/romfs folder is also accepted (lets you swap them without reinstalling). The DLC folder aoc/ likewise: Documents/aoc, else <App>/aoc.
 #import <UIKit/UIKit.h>
 #import <Metal/Metal.h>
+#include <dirent.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #include "game_profile.h"   // game profile constants (the RomFS marker path)
 #include "front.h"
@@ -148,6 +151,28 @@ static int romfs_diagnose(NSString *doc) {
     }
     return found.count ? DM_SETUP_ROMFS_CORRUPT : DM_SETUP_ROMFS_MISSING;
 }
+static void msl_count(int dirfd, int top, unsigned long long *files, unsigned long long *bytes) {
+    DIR *d = fdopendir(dirfd);
+    if (!d) { close(dirfd); return; }
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        const char *n = e->d_name;
+        if (n[0] == '.' || (top && !strcmp(n, "msl.id"))) continue;
+        unsigned char t = e->d_type;
+        struct stat st;
+        if (t == DT_UNKNOWN) {
+            if (fstatat(dirfd, n, &st, AT_SYMLINK_NOFOLLOW)) continue;
+            t = S_ISDIR(st.st_mode) ? DT_DIR : S_ISREG(st.st_mode) ? DT_REG : DT_UNKNOWN;
+        } else if (t == DT_REG && fstatat(dirfd, n, &st, AT_SYMLINK_NOFOLLOW)) continue;
+        if (t == DT_DIR) {
+            int sub = openat(dirfd, n, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+            if (sub >= 0) msl_count(sub, 0, files, bytes);
+        } else if (t == DT_REG) {
+            (*files)++; *bytes += (unsigned long long)st.st_size;
+        }
+    }
+    closedir(d);
+}
 static NSString *msl_locate(NSString *doc, NSString *res, int *problem) {
     *problem = DM_SETUP_OK;
     NSCharacterSet *blank = NSCharacterSet.whitespaceAndNewlineCharacterSet;
@@ -155,14 +180,10 @@ static NSString *msl_locate(NSString *doc, NSString *res, int *problem) {
     if (!want.length) return [res stringByAppendingPathComponent:@"msl"];
     NSString *dir = [doc stringByAppendingPathComponent:@"msl"];
     unsigned long long files = 0, bytes = 0;
-    NSDirectoryEnumerator *en = [NSFileManager.defaultManager enumeratorAtPath:dir];
-    for (NSString *rel in en) {
-        if ([rel.lastPathComponent hasPrefix:@"."]) { [en skipDescendants]; continue; }
-        if ([rel isEqualToString:@"msl.id"]) continue;
-        NSDictionary *attrs = en.fileAttributes;
-        if (![attrs.fileType isEqualToString:NSFileTypeRegular]) continue;
-        files++; bytes += attrs.fileSize;
-    }
+    uint64_t scan_start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    int dirfd = open(dir.fileSystemRepresentation, O_RDONLY | O_DIRECTORY);
+    if (dirfd >= 0) msl_count(dirfd, 1, &files, &bytes);
+    fprintf(stderr, "boot: shader libraries scanned: %llu files, %llu bytes in %.0f ms\n", files, bytes, (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - scan_start) / 1e6);
     if (!files) { *problem = DM_SETUP_SHADERS_MISSING; return nil; }
     NSString *have = [[NSString stringWithContentsOfFile:[dir stringByAppendingPathComponent:@"msl.id"] encoding:NSUTF8StringEncoding error:nil] stringByTrimmingCharactersInSet:blank];
     unsigned long long haveFiles = 0, haveBytes = 0; char tree[32] = {0};
@@ -218,6 +239,7 @@ int front_ios_setup_recheck(void) {
 
 static NSString *program_env(void);
 static int boot_env(void) {
+    uint64_t boot_start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
     NSString *res = NSBundle.mainBundle.resourcePath;
@@ -293,6 +315,7 @@ static int boot_env(void) {
     if ([fm fileExistsAtPath:pso]) setenv("DM_PSO_BUNDLE", pso.fileSystemRepresentation, 0);
     chdir(doc.fileSystemRepresentation);
     g_argv[0] = strdup("dmhost"); g_argv[1] = strdup(dm.fileSystemRepresentation); g_argc = 2;
+    fprintf(stderr, "boot: environment ready in %.0f ms\n", (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - boot_start) / 1e6);
     dm_host_preload_start(g_argc, g_argv);   // Module tables / relocation / takeover run early in the background, in parallel with UIKit startup (and the launcher: the settings it sets are read when the game starts)
     return 1;
 }
