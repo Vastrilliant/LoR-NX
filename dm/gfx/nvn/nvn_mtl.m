@@ -26002,7 +26002,16 @@ static MTLViewport present_viewport(double pw, double ph, double dw, double dh) 
 static _Atomic uint64_t g_layer_shape, g_screen_shape;   // w | h << 32, 0 = none
 void mtl_present_layer(uint32_t w, uint32_t h) { atomic_store(&g_layer_shape, (uint64_t)w | (uint64_t)h << 32); }
 void mtl_present_screen(uint32_t w, uint32_t h) { atomic_store(&g_screen_shape, (uint64_t)w | (uint64_t)h << 32); }
+static int present_fullscreen_mod(void) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("DM_MOD_FULLSCREEN"); on = e && e[0] == '1'; }
+    return on;
+}
 static void present_shape(id<MTLTexture> src, const int crop[4], double *w, double *h) {
+    if (present_fullscreen_mod()) {
+        NSUInteger r[4];
+        if (present_crop_rect(src, crop, r)) { *w = (double)r[2]; *h = (double)r[3]; return; }
+    }
     uint64_t v = atomic_load(&g_screen_shape);
     double sr = v ? (double)(uint32_t)v / (double)(v >> 32) : 0;
     if (v && crop && crop[2] > 0 && crop[3] > 0 && fabs(((double)crop[2] / crop[3]) / sr - 1) < 0.01) { *w = crop[2]; *h = crop[3]; return; }
