@@ -22,7 +22,7 @@ class Startup(unittest.TestCase):
         main = (REPO / 'dm/ios/Sources/main.m').read_text()
         locator = main[main.index('static int romfs_image_complete'):main.index('// Add-on content (DLC)')]
         source = root / 'locator.m'
-        source.write_text('#import <Foundation/Foundation.h>\n#include <stdio.h>\n#include "romfs_image.h"\n#include "romfs_identity.h"\n'
+        source.write_text('#import <Foundation/Foundation.h>\n#include <stdio.h>\n#include "romfs_image.h"\n'
                           'static NSString *fixture_doc, *fixture_tmp, *fixture_bundle;\n#define DM_GAME_ROMFS_MARKER "marker"\n'
                           '@interface FixtureBundle : NSObject\n+ (instancetype)mainBundle;\n- (NSString *)resourcePath;\n@end\n'
                           '@implementation FixtureBundle\n+ (instancetype)mainBundle { return [self new]; }\n'
@@ -66,7 +66,8 @@ class Startup(unittest.TestCase):
             self.assertEqual(locate(), str(folder))
             image.pack(source, doc / 'romfs.img'); self.assertEqual(locate(), str(doc / 'romfs.img'))
 
-    def test_slim_build_uses_only_the_image_it_was_built_for(self):
+    def test_identity_file_does_not_gate_the_documents_image(self):
+        # The romfs.id check is removed: a slim build uses any complete image, including one repacked with other textures
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary); doc = root / 'Documents'; doc.mkdir()
             tmp = root / 'temp'; tmp.mkdir(); bundle = root / 'App'; bundle.mkdir()
@@ -76,21 +77,13 @@ class Startup(unittest.TestCase):
             (bundle / 'romfs.id').write_text(image.identity(root / 'wanted.img', 'T', '1.0', 'v0') + '\n')
             def locate():
                 return subprocess.run([str(self.locator), str(doc), str(tmp), str(bundle)], capture_output=True, text=True)
-            self.assertEqual(locate().returncode, 1)   # slim build, no image yet
+            self.assertEqual(locate().returncode, 1)   # no image yet
             shutil.copy(root / 'other.img', doc / 'romfs.img')
-            result = locate(); self.assertEqual(result.returncode, 1, result.stdout)   # another version: never used
-            self.assertIn('[RED]', result.stderr)
+            result = locate(); self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), str(doc / 'romfs.img'))   # another identity than romfs.id: still used
+            self.assertNotIn('[RED]', result.stderr)
             folder = doc / 'romfs'; folder.mkdir(); (folder / 'marker').touch()
-            result = locate()
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout.strip(), str(folder))   # a rejected image preserves the existing folder fallback
-            self.assertIn('[RED]', result.stderr)
-            self.assertTrue(folder.is_dir()); self.assertEqual(list(tmp.iterdir()), [])
-            shutil.copy(root / 'wanted.img', doc / 'romfs.img')
-            result = locate(); self.assertEqual(result.returncode, 0, result.stderr); self.assertEqual(result.stdout.strip(), str(doc / 'romfs.img'))
-            (bundle / 'romfs.id').unlink()   # the default build has no identity: any complete image
-            shutil.copy(root / 'other.img', doc / 'romfs.img')
-            self.assertEqual(locate().stdout.strip(), str(doc / 'romfs.img'))
+            result = locate(); self.assertEqual(result.stdout.strip(), str(doc / 'romfs.img'))   # the image wins over the folder
 
     def test_image_name_in_any_letter_case_on_a_case_sensitive_volume(self):
         # iOS's file system is case-sensitive and the NSP script names its image RomFS.img: a copy through Finder or Files keeps that name
@@ -110,11 +103,11 @@ class Startup(unittest.TestCase):
         shutil.copy(root / 'wanted.img', doc / 'RomFS.img')
         self.assertFalse((doc / 'romfs.img').exists())   # the volume does tell the names apart
         result = locate(); self.assertEqual(result.returncode, 0, result.stderr); self.assertEqual(result.stdout.strip(), str(doc / 'RomFS.img'))
-        shutil.copy(root / 'other.img', doc / 'romfs.img')   # another version under the exact name: rejected, the other spelling is used
-        result = locate(); self.assertEqual(result.stdout.strip(), str(doc / 'RomFS.img')); self.assertIn('[RED] boot: Documents/romfs.img is not', result.stderr)
+        shutil.copy(root / 'other.img', doc / 'romfs.img')   # the exact name wins, whatever its identity
+        result = locate(); self.assertEqual(result.stdout.strip(), str(doc / 'romfs.img')); self.assertNotIn('[RED]', result.stderr)
         shutil.copy(root / 'wanted.img', doc / 'romfs.img'); shutil.copy(root / 'other.img', doc / 'RomFS.img')
         self.assertEqual(locate().stdout.strip(), str(doc / 'romfs.img'))
-        (bundle / 'romfs.id').unlink()   # both accepted (no identity): the exact name wins
+        (bundle / 'romfs.id').unlink()   # no identity: the exact name still wins
         shutil.copy(root / 'wanted.img', doc / 'RomFS.img')
         self.assertEqual(locate().stdout.strip(), str(doc / 'romfs.img'))
         (doc / 'romfs.img').write_bytes(b'cut off')   # an incomplete exact name: the complete other spelling

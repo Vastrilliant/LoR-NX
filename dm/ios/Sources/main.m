@@ -15,7 +15,6 @@
 #include "game_profile.h"   // game profile constants (the RomFS marker path)
 #include "front.h"
 #include "romfs_image.h"
-#include "romfs_identity.h"
 #include "DmSetup.h"
 #include "player_env.h"
 #import "DonatedHeap.h"
@@ -42,13 +41,8 @@ static int romfs_image_complete(NSString *path) {
     }
     romfs_image_close(m); return 1;
 }
-// A build made with DM_COPY_ROMFS=NO carries <App>/romfs.id (dm/host/romfs_identity.h): only a Documents/romfs.img with that identity is used. No romfs.id (the default build): any complete image
-static int romfs_identity_accepts(NSString *img) {
-    romfs_id want, got;
-    int rc = romfs_id_check([NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"romfs.id"].fileSystemRepresentation, img.fileSystemRepresentation, &want, &got);
-    if (rc != ROMFS_ID_OK && rc != ROMFS_ID_NONE) fprintf(stderr, "[RED] boot: Documents/%s is not the image this build needs (verdict %d); not used\n", img.lastPathComponent.UTF8String, rc);
-    return rc == ROMFS_ID_OK || rc == ROMFS_ID_NONE;
-}
+// The romfs.id identity check (dm/host/romfs_identity.h) is removed: any complete Documents/romfs.img is used, so a
+// locally repacked image (different size and index hash) boots. The stock build only used an image matching its romfs.id
 // The images in Documents: romfs.img in any letter case, romfs.img itself first. The NSP script writes the image as RomFS.img (extract/<version>/RomFS.img) and the Mac's
 // file system ignores letter case, but iOS's does not: a copy made through Finder or the Files app keeps the source's name, which an exact lookup of romfs.img never finds
 static NSArray<NSString *> *romfs_document_images(NSString *doc) {
@@ -70,7 +64,7 @@ static NSString *romfs_locate(NSString *prog) {   // prog: a game of several pro
         return [fm fileExistsAtPath:[d stringByAppendingPathComponent:@(DM_GAME_ROMFS_MARKER)]] ? d : nil;
     }
     for (NSString *img in romfs_document_images(doc)) {
-        if (!romfs_image_complete(img) || !romfs_identity_accepts(img)) continue;
+        if (!romfs_image_complete(img)) continue;
         // A folder copy from before images is now dead weight of up to many GB (often cut off partway). Deleting its 300,000 files here took longer than iOS allows an app to start
         // (Tears of the Kingdom: killed on a black screen), so it is moved aside at once and deleted in the background, leftovers of an interrupted delete included
         NSString *old = [doc stringByAppendingPathComponent:@"romfs"], *tmp = NSTemporaryDirectory();
@@ -118,14 +112,6 @@ bool front_ios_hud_enabled_from_saved_choice(void) { return g_hud_enabled_from_s
 // GitHub issue #704), so the screen says so instead of Metal aborting at the game's first BC texture. NULL on a supported device. Called by startGame (front_ios.m) once the launcher has set
 // its switches, so this device check gives front_hud_env() a chance to enable the Performance HUD at Play (GitHub issue #840).
 const char *front_ios_device_check(void) { return NULL; }  // no BC gate: BC textures are transcoded to ASTC on upload (nvn_fmt_mtl.c)
-static void romfs_identity_report(NSString *doc) {
-    romfs_id want, got;
-    int rc = romfs_id_check([NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"romfs.id"].fileSystemRepresentation,
-                            (romfs_document_images(doc).firstObject ?: [doc stringByAppendingPathComponent:@"romfs.img"]).fileSystemRepresentation, &want, &got);
-    if (rc == ROMFS_ID_OK || rc == ROMFS_ID_NONE) return;
-    char detail[640]; romfs_id_message(rc, &want, &got, NSBundle.mainBundle.bundleIdentifier.UTF8String ?: "<bundle ID>", detail, sizeof detail);
-    fprintf(stderr, "[RED] boot: %s\n", detail);
-}
 
 static int romfs_archive_kind(NSString *path) {
     static const unsigned char sevenZ[6] = {'7', 'z', 0xBC, 0xAF, 0x27, 0x1C};
@@ -195,15 +181,14 @@ static NSString *msl_locate(NSString *doc, NSString *res, int *problem) {
     return dir;
 }
 
-// The sha256 of the RomFS.img the app is made for (the file, not the packed index that romfs.id covers): shown with the corrupt-image message, so a player can check a download
-#define DM_ROMFS_SHA256 "6ba453130b0a45d12fc02355a71488f44d2099d5611398c6484f53e7c815a0f9"
+// The RomFS is a complete DMROMFS1 image or it is not: any image is accepted (the romfs.id check is removed), so the corrupt message names no expected checksum
 static const char *setup_text(int problem) {
     switch (problem) {
     case DM_SETUP_SHADERS_MISSING: return "The game's shader libraries are missing, download them?";
     case DM_SETUP_SHADERS_INCOMPLETE: return "The game's shader libraries are incomplete, redownload them? This will replace the current ones";
     case DM_SETUP_SHADERS_OTHER_BUILD: return "The game's shader libraries are from a different build of this app, redownload them? This will replace the current ones";
     case DM_SETUP_ROMFS_MISSING: return "The RomFS.img file is missing, please read the repository's README on how to obtain it";
-    case DM_SETUP_ROMFS_CORRUPT: return "The RomFS is present but appears to be corrupted.\nExpected sha256 checksum: " DM_ROMFS_SHA256 "\n\nRedownload the image and try again.";
+    case DM_SETUP_ROMFS_CORRUPT: return "The RomFS is present but appears to be corrupted.\n\nRedownload the image and try again.";
     case DM_SETUP_ROMFS_ZIPPED: return "The RomFS is present but it appears to be zipped, please unzip the file first and try again.";
     case DM_SETUP_ROMFS_7Z: return "The RomFS is present but it appears to be a 7z archive, please extract the file first and try again.";
     default: return NULL;
@@ -223,7 +208,7 @@ static void setup_fail(int problem) {
 static void setup_check(NSString *doc, NSString *res, NSString **romfs_out, NSString **msl_out) {
     int romfs_problem = DM_SETUP_OK, msl_problem = DM_SETUP_OK;
     NSString *romfs = romfs_locate(nil);
-    if (!romfs) { romfs_problem = romfs_diagnose(doc); romfs_identity_report(doc); fprintf(stderr, "boot: game files not found (Documents/romfs.img, Documents/romfs or <App>/romfs)\n"); }
+    if (!romfs) { romfs_problem = romfs_diagnose(doc); fprintf(stderr, "boot: game files not found (Documents/romfs.img, Documents/romfs or <App>/romfs)\n"); }
     NSString *msl = getenv("DM_MSL_DIR") ? @(getenv("DM_MSL_DIR")) : msl_locate(doc, res, &msl_problem);   // a DM_MSL_DIR set at launch or by an env file wins
     g_setup_problem = msl_problem ? msl_problem : romfs_problem;
     const char *text = setup_text(g_setup_problem);
@@ -351,7 +336,7 @@ static NSString *program_env(void) {
     }
     NSString *romfs = romfs_locate(prog);
     if (!romfs) {
-        if (!prog) { setup_fail(romfs_diagnose(doc)); romfs_identity_report(doc); }
+        if (!prog) { setup_fail(romfs_diagnose(doc)); }
         return nil;
     }
     fprintf(stderr, "boot: game files %s\n", romfs.fileSystemRepresentation);
