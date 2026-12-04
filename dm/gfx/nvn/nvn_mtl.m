@@ -26638,6 +26638,7 @@ static id<MTLTexture> present_copy(id<MTLTexture> src, int k, uint64_t ticket) {
     return v;
 }
 static int g_pq_used_q4 = 1;   // presenting thread only: 1 when the last committed present ran on g_q4, 0 on g_pq4 (drains across queue switches for shared g_fx_present)
+#include "nvn_framegen.inc"
 static int present_now(const tex_t *t, double period, uint64_t frame, uint64_t ticket, const int crop[4], uint64_t ev_val, unsigned flags, id<CAMetalDrawable> supplied, double target_ts, double latch_ts, uint64_t snap_v) {
     t_present_vi = (flags & PRESENT_VI_HDR) != 0;
     t_present_origin_ll = (flags & PRESENT_ORIGIN_LL) != 0;
@@ -26747,7 +26748,9 @@ static int present_now(const tex_t *t, double period, uint64_t frame, uint64_t t
     [q waitForDrawable:dr];
     id<MTL4CommandBuffer> cb = g_present_cb[alloc_i];
     [cb beginCommandBufferWithAllocator:g_present_alloc4[alloc_i]];
-    int kind = present_encode_m4(cb, show, dr.texture, crop, g_present_uv[alloc_i], &g_fx_present);
+    if (!supplied) g_fg.pend = 0;
+    id<MTLTexture> fgimg = supplied && q == g_q4 && fg_mode() ? fg_encode(cb, show, crop, period, alloc_i, dr.texture) : nil;
+    int kind = fgimg ? present_encode_m4(cb, fgimg, dr.texture, (const int[4]){0, 0, 0, 0}, g_present_uv[alloc_i], &g_fx_present) : present_encode_m4(cb, show, dr.texture, crop, g_present_uv[alloc_i], &g_fx_present);
     id<MTLResidencySet> drs = ((CAMetalLayer *)dr.layer).residencySet;   // the drawable's
     id<MTL4CommandBuffer> buffers[] = {cb};
     if (!kind) {
@@ -26782,6 +26785,7 @@ static int present_now(const tex_t *t, double period, uint64_t frame, uint64_t t
     committed = CACurrentMediaTime();
     [q commit:buffers count:1 options:o];
     g_pq_used_q4 = !on_pq;
+    if (fgimg) fg_arm();
     if (target_ts > 0) {
         static double leads[300], e2e[300];   // e2e: game enqueue -> system-scheduled present (including the time waiting in the queue for the display-link callback), the full span of input latency that our side can read
         static uint64_t lead_n;
@@ -26950,6 +26954,13 @@ static struct timespec link_deadline(uint64_t ns);
     pthread_mutex_lock(&g_pq_mu);
     // Checked again: the queue lock was released to publish the tick, and rescue or a mode change can take the queue away from this callback in that interval.
     if (!g_dm_present_link || g_rescue_mode || atomic_load(&g_covered)) { pthread_mutex_unlock(&g_pq_mu); return; }
+    if (fg_pending_due()) {
+        pthread_mutex_unlock(&g_pq_mu);
+        atomic_fetch_add(&g_link_presenting, 1);
+        @autoreleasepool { fg_present_pending(update.drawable, update.targetPresentationTimestamp); }
+        atomic_fetch_sub(&g_link_presenting, 1);
+        return;
+    }
     // Keep a multi-tick frame on screen until its hold ends, even if the next frame is already queued.
     const int hold = g_link_hold_until > 0 && tick_time < g_link_hold_until - 0.002;
     // The late latch (nvn_link_latch.h): wait briefly for the woken acquire's present (g_pq_mu is released while waiting, so present_enqueue can queue it; a present that
@@ -27149,7 +27160,9 @@ static void link_sync(void) {   // Called every frame by the game's present thre
     pthread_mutex_unlock(&g_pq_mu);
     int tgt = mtl_fps_target();
     int vrr120 = link_vrr_120();
-    if (!g_present_link_env && want && tgt == 30 && !vrr120 && link_30hz()) want = 3;   // 30 Hz power-saving mode when the link rate is automatic (except where the 120 Hz VRR link paces 30 fps)
+    const int fgm = fg_mode();
+    if (!g_present_link_env && want && tgt == 30 && !vrr120 && link_30hz() && !fgm) want = 3;   // 30 Hz power-saving mode when the link rate is automatic (except where the 120 Hz VRR link paces 30 fps)
+    if (!g_present_link_env && want && fgm == 60) want = 2;
     if (!g_present_link_env && want && tgt == 40) want = 2;   // 40 fps needs the 120 Hz link (3 ticks = 25 ms) when the link rate is automatic
     if (want) front_screen_match(want == 3 ? 30 : want == 2 ? 120 : 60);   // the game's rate: a variable-refresh screen goes to a fixed-rate mode at a multiple where it has one
     static int vrr_was; int vrr = want == 1 && vrr120;   // variable-refresh fullscreen that kept its mode: the 120 Hz link paces 60 and 30 fps (link_vrr_120)

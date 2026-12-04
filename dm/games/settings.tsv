@@ -20,6 +20,7 @@ DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Game	Dynamic resoluti
 DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Game	Render scale		level=basic
 DM_OPMODE	choice	1=Docked,0=Handheld	DM_GAME_OPMODE	always	Game	Console mode		level=basic
 DM_PRESENT_UPSCALE	choice	off=Standard,metalfx=MetalFX	off	always	Game	Upscaling	Uses more GPU time and can increase heat.
+DM_FRAMEGEN	choice	0=Off,30=30 FPS frame gen x2,60=60 FPS frame gen x2	0	gfxapi:nvn	Game	Frame generation	MetalFX frame interpolation: the game runs at 30 or 60 fps and every second frame shown is generated. Replaces Frame rate. Uses more GPU time, adds a frame of display latency and can ghost moving characters. 60 needs a 120 Hz screen.
 DM_NVN_BC_ASTC_QUALITY	choice	fast=Fast,medium=Medium,thorough=High,verythorough=Thorough,exhaustive=Exhaustive	thorough	gfxapi:nvn	Game	ASTCENC Transcode Quality	Higher presets yields higher texture quality.\nASTCENC only affects the game's loading times,\nnot performance.
 DM_HDR	choice	0=Off,1=BT.2446,2=Game's HDR?vi-hdr	0	always	Game	HDR	Brighter picture on an HDR (EDR) screen. A brighter screen uses more power.
 DM_LANG	choice	languages	build:DM_LANG	languages>1	Game	Game language		level=basic
