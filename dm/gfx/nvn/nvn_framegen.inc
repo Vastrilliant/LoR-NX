@@ -25,6 +25,8 @@ static int fg_mode(void) {
     return m;
 }
 
+int mtl_framegen_mode(void) { return fg_mode(); }
+
 static void fg_release(void) {
     for (int i = 0; i < 2; i++) { res_remove(g_fg.hist[i]); g_fg.hist[i] = nil; }
     res_remove(g_fg.depth); res_remove(g_fg.motion); res_remove(g_fg.out);
