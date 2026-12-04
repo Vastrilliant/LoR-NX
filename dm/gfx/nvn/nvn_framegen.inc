@@ -176,7 +176,7 @@ static id<MTLTexture> fg_encode(id<MTL4CommandBuffer> cb, id<MTLTexture> show, c
         fi.jitterOffsetY = 0.0f;
         fi.worldToViewMatrix = matrix_identity_float4x4;
         fi.viewToClipMatrix = matrix_identity_float4x4;
-        fi.isDepthReversed = NO;
+        fi.depthReversed = NO;
         fi.shouldResetHistory = g_fg.reset != 0;
         g_fg.reset = 0;
         [fi encodeToCommandBuffer:cb];
