@@ -142,7 +142,7 @@ static id<MTLTexture> fg_encode(id<MTL4CommandBuffer> cb, id<MTLTexture> show, c
     g_fg.pend = 0;
     g_fg.armed = 0;
     const double tick = 1.0 / (double)mtl_link_rate();
-    const int ticks = (int)floor(period / tick + 1e-9);
+    const int ticks = (int)floor((period + 1e-9) / tick + 1e-9);
     NSUInteger r[4];
     if (!present_crop_rect(show, crop, r)) return nil;
     if (ticks < 2) {
