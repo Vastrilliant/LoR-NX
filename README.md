@@ -1,4 +1,6 @@
-# LoR NX 
+<p align="center">
+  <img src="docs/images/lor-nx-logo.png" alt="LoR NX" width="640">
+</p>
 
 Library of Ruina's Nintendo Switch version, running natively on your iPhone as a Mach-O exec. Fork of [NX Native](https://github.com/seedds/nxnative)
 
