@@ -2,6 +2,12 @@
   <img src="docs/images/lor-nx-logo.png" alt="LoR NX" width="640">
 </p>
 
+[![Discord](https://img.shields.io/badge/Discord-Join%20the%20Server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/nRmztE2unw)
+[![Releases](https://img.shields.io/github/v/release/Vastrilliant/LoR-NX?style=for-the-badge&label=Releases&color=success)](https://github.com/Vastrilliant/LoR-NX/releases)
+
+</div>
+
+---
 Library of Ruina's Nintendo Switch version, running natively on your iPhone as a Mach-O exec. Fork of [NX Native](https://github.com/seedds/nxnative)
 
 ## Features 
