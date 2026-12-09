@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<BattleDialogRoot xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Version>1.1</Version>
+  <Character ID="1">
+    <Type ID="START_BATTLE">
+      <BattleDialog ID="0">Hello there!</BattleDialog>
+      <BattleDialog ID="1">Nice to meet you!</BattleDialog>
+      <BattleDialog ID="2">Have fun!</BattleDialog>
+      <BattleDialog ID="3">This will be easy</BattleDialog>
+      <BattleDialog ID="4">Yay!</BattleDialog>
+    </Type>
+    <Type ID="BATTLE_VICTORY">
+      <BattleDialog ID="0">How it's even possible?</BattleDialog>
+      <BattleDialog ID="1">What did we do wrong?</BattleDialog>
+      <BattleDialog ID="2">That's not fair!</BattleDialog>
+    </Type>
+    <Type ID="DEATH">
+      <BattleDialog ID="0">Special delivery for you!</BattleDialog>
+      <BattleDialog ID="1">Here is book!</BattleDialog>
+      <BattleDialog ID="2">Have fun!</BattleDialog>
+    </Type>
+    <Type ID="COLLEAGUE_DEATH" />
+    <Type ID="KILLS_OPPONENT">
+      <BattleDialog ID="0">Wait, what?</BattleDialog>
+      <BattleDialog ID="1">What are you doing?</BattleDialog>
+      <BattleDialog ID="2">That is not what I expected</BattleDialog>
+    </Type>
+  </Character>
+</BattleDialogRoot>

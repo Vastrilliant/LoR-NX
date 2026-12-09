@@ -1,0 +1,34 @@
+{
+  "id": "casual-mode",
+  "title": "Casual Mode (Library of Ruina)",
+  "description": "TrojanSP3's Casual Mod Cards (Workshop 2886354360), loaded by the game's own mod loader from the mod's RomFS folder (Data/Mods/CasualMod). The Switch build keeps the loader but stubs the mod selection popup, so a host callback activates the mod once loading ends. For Library of Ruina 1.0.3.",
+  "launcher": {
+    "env": "DM_MOD_CASUALMODE",
+    "category": "Cheats",
+    "label": "Casual Mode",
+    "order": 120,
+    "note": "Gives you unbalanced pages for easier progression. Mod by [TrojanSP3’s Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?l=malay&id=2886354360)"
+  },
+  "game": "Library of Ruina 1.0.3",
+  "gates": [
+    "mod_infos_pre",
+    "entry_loaded_pre"
+  ],
+  "host": "host.c",
+  "obs": {
+    "aeea627ddbd1214764dfef5f965e94a2": [
+      {
+        "gate": "mod_infos_pre",
+        "offset": "0x1b0d090",
+        "word": "a9bd7bfd",
+        "reason": "ModContentManager.InitModInfos entry: x0 = the ModContentManager"
+      },
+      {
+        "gate": "entry_loaded_pre",
+        "offset": "0x2111760",
+        "word": "a9bd7bfd",
+        "reason": "EntryScene's callback after GlobalGameManager.Init finished loading, before the title screen"
+      }
+    ]
+  }
+}

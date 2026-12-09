@@ -1,0 +1,827 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DiceCardXmlRoot xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Version>1.1</Version>
+  <Card ID="1">
+    <Name>Casual Give a Book</Name>
+    <TextId>-1</TextId>
+    <Artwork>Nothing.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="0" Affection="One" EmotionLimit="0" />
+    <Script>tomerry2</Script>
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="1" Type="Def" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>500</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="2">
+    <Name>Casual Slash Tier 1</Name>
+    <TextId>-1</TextId>
+    <Artwork>Slash.png</Artwork>
+    <Rarity>Common</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="7" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="7" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="7" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="3">
+    <Name>Casual Pierce Tier 1</Name>
+    <TextId>-1</TextId>
+    <Artwork>Pierce.png</Artwork>
+    <Rarity>Common</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="7" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="7" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="7" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="4">
+    <Name>Casual Blunt Tier 1</Name>
+    <TextId>-1</TextId>
+    <Artwork>Blunt.png</Artwork>
+    <Rarity>Common</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="7" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="7" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="7" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="5">
+    <Name>Casual Combined Tier 1</Name>
+    <TextId>-1</TextId>
+    <Artwork>Combined.png</Artwork>
+    <Rarity>Common</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="7" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="7" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="7" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="6">
+    <Name>Casual Defence Tier 1</Name>
+    <TextId>-1</TextId>
+    <Artwork>Defence.png</Artwork>
+    <Rarity>Common</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="7" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="7" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="7" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="7">
+    <Name>Casual Slash Tier 2</Name>
+    <TextId>-1</TextId>
+    <Artwork>Slash.png</Artwork>
+    <Rarity>Uncommon</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="15" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="15" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="15" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>3</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="8">
+    <Name>Casual Pierce Tier 2</Name>
+    <TextId>-1</TextId>
+    <Artwork>Pierce.png</Artwork>
+    <Rarity>Uncommon</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="15" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="15" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="15" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>3</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="9">
+    <Name>Casual Blunt Tier 2</Name>
+    <TextId>-1</TextId>
+    <Artwork>Blunt.png</Artwork>
+    <Rarity>Uncommon</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="15" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="15" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="15" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>3</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="10">
+    <Name>Casual Combined Tier 2</Name>
+    <TextId>-1</TextId>
+    <Artwork>Combined.png</Artwork>
+    <Rarity>Uncommon</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="15" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="15" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="15" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>3</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="11">
+    <Name>Casual Defence Tier 2</Name>
+    <TextId>-1</TextId>
+    <Artwork>Defence.png</Artwork>
+    <Rarity>Uncommon</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="15" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="15" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="15" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>3</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="12">
+    <Name>Casual Slash Tier 3</Name>
+    <TextId>-1</TextId>
+    <Artwork>Slash.png</Artwork>
+    <Rarity>Rare</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="20" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="20" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="20" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>5</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="13">
+    <Name>Casual Pierce Tier 3</Name>
+    <TextId>-1</TextId>
+    <Artwork>Pierce.png</Artwork>
+    <Rarity>Rare</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="20" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="20" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="20" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>5</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="14">
+    <Name>Casual Blunt Tier 3</Name>
+    <TextId>-1</TextId>
+    <Artwork>Blunt.png</Artwork>
+    <Rarity>Rare</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="20" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="20" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="20" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>5</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="15">
+    <Name>Casual Combined Tier 3</Name>
+    <TextId>-1</TextId>
+    <Artwork>Combined.png</Artwork>
+    <Rarity>Rare</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="20" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="20" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="20" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>5</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="16">
+    <Name>Casual Defence Tier 3</Name>
+    <TextId>-1</TextId>
+    <Artwork>Defence.png</Artwork>
+    <Rarity>Rare</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="20" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="20" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="20" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>5</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="17">
+    <Name>Casual Slash Tier 4</Name>
+    <TextId>-1</TextId>
+    <Artwork>Slash.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Def" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>7</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="18">
+    <Name>Casual Pierce Tier 4</Name>
+    <TextId>-1</TextId>
+    <Artwork>Pierce.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Def" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>7</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="19">
+    <Name>Casual Blunt Tier 4</Name>
+    <TextId>-1</TextId>
+    <Artwork>Blunt.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Def" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>7</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="20">
+    <Name>Casual Combined Tier 4A</Name>
+    <TextId>-1</TextId>
+    <Artwork>Combined.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Def" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>7</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="21">
+    <Name>Casual Combined Tier 4B</Name>
+    <TextId>-1</TextId>
+    <Artwork>Combined.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Def" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>7</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="22">
+    <Name>Casual Combined Tier 4C</Name>
+    <TextId>-1</TextId>
+    <Artwork>Combined.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Def" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>7</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="23">
+    <Name>Casual Defence Tier 4</Name>
+    <TextId>-1</TextId>
+    <Artwork>Defence.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script />
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="25" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="25" Type="Def" Detail="Guard" Motion="G" MotionDefault="N" EffectRes="Basic_G" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>7</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="24">
+    <Name>Casual Light</Name>
+    <TextId>-1</TextId>
+    <Artwork>Light.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script>energy4</Script>
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_Z" Script="energy1atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="energy1atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_Z" Script="energy1atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_Z" Script="energy1atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_Z" Script="energy1atk" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="25">
+    <Name>Casual Heal</Name>
+    <TextId>-1</TextId>
+    <Artwork>Heal.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script>recoverHp1</Script>
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_J" Script="recoverHp6atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_J" Script="recoverHp6atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="recoverHp6atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_J" Script="recoverHp6atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_J" Script="recoverHp6atk" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="26">
+    <Name>Casual Stagger</Name>
+    <TextId>-1</TextId>
+    <Artwork>Stagger.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script>gainPositive1</Script>
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_G" Script="recoverBreak5atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_G" Script="recoverBreak5atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_G" Script="recoverBreak5atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="Basic_G" Script="recoverBreak5atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_G" Script="recoverBreak5atk" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="27">
+    <Name>Casual Evade</Name>
+    <TextId>-1</TextId>
+    <Artwork>Evade.png</Artwork>
+    <Rarity>Common</Rarity>
+    <Spec Range="Near" Cost="0" Affection="One" EmotionLimit="0" />
+    <Script>cardPowerDown4target</Script>
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="99" Dice="99" Type="Def" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="powerDownNext2pwTarget" ActionScript="" Desc="" />
+      <Behaviour Min="99" Dice="99" Type="Def" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="powerDownNext2pwTarget" ActionScript="" Desc="" />
+      <Behaviour Min="99" Dice="99" Type="Def" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="powerDownNext2pwTarget" ActionScript="" Desc="" />
+      <Behaviour Min="99" Dice="99" Type="Def" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="powerDownNext2pwTarget" ActionScript="" Desc="" />
+      <Behaviour Min="99" Dice="99" Type="Def" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="powerDownNext2pwTarget" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="28">
+    <Name>Casual Kill</Name>
+    <TextId>-1</TextId>
+    <Artwork>End.png</Artwork>
+    <Rarity>Common</Rarity>
+    <Spec Range="Near" Cost="0" Affection="One" EmotionLimit="0" />
+    <Script>gainNegative1</Script>
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="99" Dice="99" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="ch1_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="99" Dice="99" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="ch1_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="99" Dice="99" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="ch1_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="99" Dice="99" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="ch1_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="99" Dice="99" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="ch1_H" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="29">
+    <Name>Casual Roulette</Name>
+    <TextId>-1</TextId>
+    <Artwork>End.png</Artwork>
+    <Rarity>Common</Rarity>
+    <Spec Range="Near" Cost="0" Affection="One" EmotionLimit="0" />
+    <Script>gainNegative1</Script>
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="99" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="ch1_H" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="99" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="ch1_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="99" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="ch1_J" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="99" Type="Atk" Detail="Penetrate" Motion="Z" MotionDefault="N" EffectRes="ch1_Z" Script="" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="99" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="ch1_H" Script="" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="30">
+    <Name>Casual Bleed</Name>
+    <TextId>-1</TextId>
+    <Artwork>Bleed.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script>bleedingSlash1thisRound</Script>
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="bleeding6atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="bleeding6atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="bleeding6atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="bleeding6atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Slash" Motion="J" MotionDefault="N" EffectRes="Basic_H" Script="bleeding6atk" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="31">
+    <Name>Casual Debuff</Name>
+    <TextId>-1</TextId>
+    <Artwork>Debuff.png</Artwork>
+    <Rarity>Unique</Rarity>
+    <Spec Range="Near" Cost="1" Affection="One" EmotionLimit="0" />
+    <Script>voidEgo</Script>
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="orchestraEgoDice2" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="weakDisarmBinding2atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="weakDisarmBinding2atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="weakDisarmBinding2atk" ActionScript="" Desc="" />
+      <Behaviour Min="1" Dice="1" Type="Atk" Detail="Hit" Motion="H" MotionDefault="N" EffectRes="Basic_J" Script="weakDisarmBinding2atk" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>1</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+  <Card ID="32">
+    <Name>Casual Evade II</Name>
+    <TextId>-1</TextId>
+    <Artwork>Evade.png</Artwork>
+    <Rarity>Rare</Rarity>
+    <Spec Range="Near" Cost="0" Affection="One" EmotionLimit="0" />
+    <Script>cardPowerDown4target</Script>
+    <ScriptDesc />
+    <BehaviourList>
+      <Behaviour Min="99" Dice="99" Type="Standby" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="powerDownNext2pwTarget" ActionScript="" Desc="" />
+      <Behaviour Min="99" Dice="99" Type="Standby" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="powerDownNext2pwTarget" ActionScript="" Desc="" />
+      <Behaviour Min="99" Dice="99" Type="Standby" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="powerDownNext2pwTarget" ActionScript="" Desc="" />
+      <Behaviour Min="99" Dice="99" Type="Standby" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="powerDownNext2pwTarget" ActionScript="" Desc="" />
+      <Behaviour Min="99" Dice="99" Type="Standby" Detail="Evasion" Motion="E" MotionDefault="N" EffectRes="" Script="powerDownNext2pwTarget" ActionScript="" Desc="" />
+    </BehaviourList>
+    <Chapter>5</Chapter>
+    <SpecialEffect />
+    <SkinChange />
+    <SkinChangeType>EGO</SkinChangeType>
+    <SkinHeight>0</SkinHeight>
+    <MapChange />
+    <Priority>0</Priority>
+    <PriorityScript />
+    <Category>None</Category>
+    <MaxCooltimeForEgo>9</MaxCooltimeForEgo>
+    <MaxNum>150</MaxNum>
+  </Card>
+</DiceCardXmlRoot>

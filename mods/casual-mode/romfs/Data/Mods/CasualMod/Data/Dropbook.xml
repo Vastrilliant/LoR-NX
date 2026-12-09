@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<BookUseXmlRoot xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Version>1.1</Version>
+  <BookUse ID="1">
+    <Name>Casual Book Tier 0-1</Name>
+    <TextId />
+    <BookIcon />
+    <Chapter>1</Chapter>
+    <BookValue>0</BookValue>
+    <DropItem Type="Equip">10000001</DropItem>
+    <DropItem Type="Equip">10000002</DropItem>
+    <DropItem Type="Equip">10000006</DropItem>
+  </BookUse>
+  <BookUse ID="2">
+    <Name>Casual Book Tier 2</Name>
+    <TextId />
+    <BookIcon />
+    <Chapter>3</Chapter>
+    <BookValue>0</BookValue>
+    <DropItem Type="Equip">10000003</DropItem>
+  </BookUse>
+  <BookUse ID="3">
+    <Name>Casual Book Tier 3</Name>
+    <TextId />
+    <BookIcon />
+    <Chapter>5</Chapter>
+    <BookValue>0</BookValue>
+    <DropItem Type="Equip">10000004</DropItem>
+  </BookUse>
+  <BookUse ID="4">
+    <Name>Casual Book Tier 4</Name>
+    <TextId />
+    <BookIcon />
+    <Chapter>7</Chapter>
+    <BookValue>0</BookValue>
+    <DropItem Type="Equip">10000005</DropItem>
+  </BookUse>
+</BookUseXmlRoot>

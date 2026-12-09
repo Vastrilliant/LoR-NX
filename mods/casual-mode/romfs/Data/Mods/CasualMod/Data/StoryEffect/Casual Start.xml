@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SceneEffect xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Dialogue ID="0">
+    <Bg Src="켙0" />
+    <Filter Src="Continue" />
+    <Bgm Src="Bgm3" Effect="On" PrevBgm="Continue" />
+    <CharacterList />
+    <BgChangeState>Default</BgChangeState>
+  </Dialogue>
+  <CG Src="None" />
+  <storyBranch>None</storyBranch>
+</SceneEffect>
