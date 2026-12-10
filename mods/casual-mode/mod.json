@@ -10,6 +10,12 @@
     "note": "Gives you unbalanced pages for easier progression. Mod by [TrojanSP3’s Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?l=malay&id=2886354360)"
   },
   "game": "Library of Ruina 1.0.3",
+  "exefs": "exefs",
+    "expect": {
+    "aeea627ddbd1214764dfef5f965e94a2": {
+    "0x1b0e4f0": "d102c3ff"
+  }
+},
   "gates": [
     "mod_infos_pre",
     "entry_loaded_pre"
