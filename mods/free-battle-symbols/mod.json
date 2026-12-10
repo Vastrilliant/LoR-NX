@@ -1,0 +1,27 @@
+{
+  "id": "free-battle-symbols",
+  "title": "Free Battle Symbols (Library of Ruina)",
+  "description": "Port of xPCIXx's All Gifts mod (NexusMods 13) as a host callback on one observation gate: when a unit is loaded from the save data, every battle symbol in GiftXmlList is added to its gift inventory. For Library of Ruina 1.0.3.",
+  "launcher": {
+    "env": "DM_MOD_FREEBATTLESYMBOLS",
+    "category": "Cheats",
+    "label": "Free Battle Symbols",
+    "order": 120,
+    "note": "Unlocks all battle symbols. Mod by [xPCIXx’s NexusMods](https://www.nexusmods.com/libraryofruina/mods/13)"
+  },
+  "game": "Library of Ruina 1.0.3",
+  "gates": [
+    "unit_load_post"
+  ],
+  "host": "host.c",
+  "obs": {
+    "aeea627ddbd1214764dfef5f965e94a2": [
+      {
+        "gate": "unit_load_post",
+        "offset": "0x1d2cce0",
+        "word": "a9474ff4",
+        "reason": "UnitDataModel.LoadFromSaveData epilogue (the only return): x19 = the UnitDataModel, its giftInventory already loaded"
+      }
+    ]
+  }
+}
