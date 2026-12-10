@@ -179,7 +179,8 @@
     "manager_created",
     "wave_start",
     "round_end_last",
-    "is_stage_finishable"
+    "is_stage_finishable",
+    "emotion_coin_slot"
   ],
   "host": "host.c",
   "obs": {
@@ -207,6 +208,20 @@
         "offset": "0x1f4dda4",
         "word": "d65f03c0",
         "reason": "EnemyTeamStageManager.IsStageFinishable (the base method, mov w0, #1 then this ret): x0 = the manager and the result"
+      },
+      {
+        "gate": "emotion_coin_slot",
+        "param": 0,
+        "offset": "0x23589c0",
+        "word": "b9401ae9",
+        "reason": "BattleEmotionCoinUI.Init, before the coin slot bounds check (librarian: array in x23, index in w20)"
+      },
+      {
+        "gate": "emotion_coin_slot",
+        "param": 1,
+        "offset": "0x23589f0",
+        "word": "b9401ac9",
+        "reason": "BattleEmotionCoinUI.Init, before the coin slot bounds check (enemy: array in x22, index in w26)"
       }
     ]
   }

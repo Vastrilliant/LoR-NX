@@ -261,9 +261,17 @@ static void on_is_stage_finishable(uint64_t *r, int p) {
     r[0] = (uint64_t)s_finished;
 }
 
+static void on_emotion_coin_slot(uint64_t *r, int enemy) {
+    if (!s_mgr) return;
+    int array = enemy ? 22 : 23, index = enemy ? 26 : 20;
+    uint32_t size = *(const uint32_t *)((uintptr_t)r[array] + F_LIST_SIZE);
+    if (size && (uint32_t)r[index] >= size) r[index] = size - 1;
+}
+
 __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_MANAGER_CREATED, on_manager_created);
     gate_obs_set(MODGATE_FINNAL_BATTLE_WAVE_START, on_wave_start);
     gate_obs_set(MODGATE_FINNAL_BATTLE_ROUND_END_LAST, on_round_end_last);
     gate_obs_set(MODGATE_FINNAL_BATTLE_IS_STAGE_FINISHABLE, on_is_stage_finishable);
+    gate_obs_set(MODGATE_FINNAL_BATTLE_EMOTION_COIN_SLOT, on_emotion_coin_slot);
 }
