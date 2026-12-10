@@ -23,7 +23,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_STAGE_ADD_NEW_UNIT 0x1CFDD40u
 #define K_SINGLETON_GET_INSTANCE 0x2D5CA30u
 #define K_METADATA_INIT 0x3916C0u
-#define K_STAGECONTROLLER_INSTANCE_SLOT 0x4FCA108u
+#define K_STAGECONTROLLER_INSTANCE_SLOT 0x51C6C60u  // StageController method-info slot (same as enhanced-combat-page-view S_MI_STAGE)
 
 #define F_UNIT_INDEX 0x48
 #define F_UNIT_BREAK_DETAIL 0xB0
