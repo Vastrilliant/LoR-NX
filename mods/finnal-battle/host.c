@@ -1,5 +1,6 @@
 #include "dm.h"
 #include "hle_mods_gen.h"
+#include <math.h>
 
 void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 
@@ -9,6 +10,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_BATTLEOBJMGR_GET_LIST 0x28853A0u
 #define K_BATTLEOBJMGR_GET_ALIVE_LIST 0x2885570u
 #define K_BATTLEOBJMGR_GET_UNIT_WITH_INDEX 0x2886E80u
+#define K_OBJECT_NEW 0x335080u
 #define K_UNIT_IS_DEAD 0x1EEEF80u
 #define K_UNIT_GET_EMOTION_DETAIL 0x1EEFAA0u
 #define K_UNIT_RECOVER_HP 0x1EFB8D0u
@@ -17,19 +19,36 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_SLOT_RECOVER_PLAY_POINT 0x1B2F010u
 #define K_ALLY_DRAW_CARDS 0x1EF1750u
 #define K_EMOTION_SET_LEVEL 0x1B40590u
+#define K_STAGE_ADD_NEW_UNIT 0x1CFDD40u
 #define K_PASSIVE_ON_CREATED 0x1E803F0u
 #define K_PASSIVE_ON_UNIT_CREATED 0x1E7FB70u
 #define K_PASSIVE_ON_WAVE_START 0x1E7F950u
-#define K_STAGE_ADD_NEW_UNIT 0x1CFDD40u
+#define K_FORMATION_CHANGE_POS 0x2893C20u
+#define K_UNIT_RETURN_TO_FORMATION 0x211C0F0u
+#define K_UNIT_VIEW_CHANGE_SCALE 0x235CD80u
+#define K_UI_SET_CHARACTER 0x16F5C00u
+#define K_HEX_RESET_MAP 0x211A7D0u
+#define K_HEX_ON_ROUND_START 0x211A8A0u
+#define K_CAM_RESET 0x2B40380u
+#define K_RANDOM_RANGE 0x1DB1070u
 #define K_SINGLETON_GET_INSTANCE 0x2D5CA30u
+#define K_SINGLETONBEHAVIOR_GET_INSTANCE 0x2D5C5E0u
 #define K_METADATA_INIT 0x3916C0u
 #define K_STAGECONTROLLER_INSTANCE_SLOT 0x51C6C60u  // StageController method-info slot (same as enhanced-combat-page-view S_MI_STAGE)
+#define K_UI_CHARACTER_RENDERER_SLOT 0x51C7AB8u
+#define K_HEXAGONAL_MAP_SLOT 0x51E5688u
+#define K_BATTLE_CAM_SLOT 0x51CC2C8u
 
+#define F_UNIT_UNIT_DATA 0x40
 #define F_UNIT_INDEX 0x48
+#define F_UNIT_VIEW 0x50
+#define F_UNIT_FORMATION 0x98
+#define F_UNIT_MOVE_DETAIL 0xA8
 #define F_UNIT_BREAK_DETAIL 0xB0
 #define F_UNIT_CARD_SLOT_DETAIL 0x100
 #define F_UNIT_ALLY_CARD_DETAIL 0x110
 #define F_UNIT_PASSIVE_DETAIL 0x128
+#define F_UNIT_DATA_UNIT 0x10
 #define F_LIST_ITEMS 0x10
 #define F_LIST_SIZE 0x18
 #define F_ARRAY_DATA 0x20
@@ -38,6 +57,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 
 #define FACTION_ENEMY 0
 #define FACTION_PLAYER 1
+#define MAP_SIZE_L 2
 #define LAST_WAVE 12
 #define MAX_UNITS 128
 #define STANDING_SLOTS 4
@@ -99,6 +119,7 @@ static int setting(const char *name, int fallback) {
 }
 
 static void *field(void *self, uintptr_t off) { return self ? *(void *const *)((uintptr_t)self + off) : NULL; }
+static void field_set(void *self, uintptr_t off, void *val) { if (self) *(void **)((uintptr_t)self + off) = val; }
 static int list_count(void *list) { return list ? *(const int *)((uintptr_t)list + F_LIST_SIZE) : 0; }
 static void *list_get(void *list, int index) {
     void *items = field(list, F_LIST_ITEMS);
@@ -116,14 +137,16 @@ static int string_is(void *str, const char *want) {
     return 1;
 }
 
-static void *singleton(uintptr_t slot_rva) {
+static void *singleton_with(uintptr_t slot_rva, uintptr_t getter_rva) {
     void **slot = *(void ***)(s_main + slot_rva);
     if (!slot) return NULL;
     if (!*slot) FN(K_METADATA_INIT, void, void *)(slot);
     void *method_info = *slot;
     if (!method_info) return NULL;
-    return FN(K_SINGLETON_GET_INSTANCE, void *, void *)(method_info);
+    return FN(getter_rva, void *, void *)(method_info);
 }
+static void *singleton(uintptr_t slot_rva) { return singleton_with(slot_rva, K_SINGLETON_GET_INSTANCE); }
+static void *singleton_behavior(uintptr_t slot_rva) { return singleton_with(slot_rva, K_SINGLETONBEHAVIOR_GET_INSTANCE); }
 
 static void *objects(void) { return FN(K_BATTLEOBJMGR_GET_INSTANCE, void *, const void *)(NULL); }
 
@@ -165,6 +188,82 @@ static int enemy_height(int id) {
     return -1;
 }
 
+// Enemies past the fifth share index 0's FormationPosition, so each needs its own copy before PosShuffle can move it.
+static void clone_formation(void *unit) {
+    void *src = field(unit, F_UNIT_FORMATION);
+    if (!src) return;
+    void *klass = *(void **)src;
+    if (!klass) return;
+    void *dst = FN(K_OBJECT_NEW, void *, const void *)(klass);
+    if (!dst) { LOG("[RED] [mod finnal-battle] could not clone a formation position"); return; }
+    memcpy((uint8_t *)dst + 0x10, (uint8_t *)src + 0x10, 0x20);
+    field_set(unit, F_UNIT_FORMATION, dst);
+}
+
+static void change_formation_pos(void *formation, int x, int y) {
+    uint64_t packed = (uint64_t)(uint32_t)x | ((uint64_t)(uint32_t)y << 32);
+    FN(K_FORMATION_CHANGE_POS, void, void *, uint64_t)(formation, packed);
+}
+
+// EnemyTeamStageManager_UltimaAgain.PosShuffle
+static void pos_shuffle(int phase, int scatter) {
+    void *units[MAX_UNITS];
+    int n = snapshot(unit_list(objects(), FACTION_ENEMY, 1), units, MAX_UNITS);
+    if (n <= 0) return;
+    int grid = !scatter && phase != 7 && phase != 9 && phase != 11;
+
+    if (grid) {
+        if (n <= 1) {
+            for (int i = 0; i < n; i++) {
+                void *f = field(units[i], F_UNIT_FORMATION);
+                if (f) change_formation_pos(f, 11, 0);
+            }
+            return;
+        }
+        float x = 1.0f, y, incx = 24.0f / sqrtf((float)n), incy;
+        if (n == 2) { y = 0.0f; incy = 0.0f; }
+        else { y = 12.0f; incy = 24.0f / (sqrtf((float)n) - 1.0f); }
+        float half = incx / 2.0f;
+        int stepping = 0;
+        for (int i = 0; i < n; i++) {
+            int px = stepping ? (int)(x + half) : (int)x;
+            int py = (int)y;
+            void *f = field(units[i], F_UNIT_FORMATION);
+            if (f) change_formation_pos(f, px, py);
+            x += incx;
+            if (x >= 25.0f) { x = 1.0f; stepping = !stepping; y -= incy; }
+        }
+        LOG("[mod finnal-battle] PosShuffle grid: %d enemies", n);
+        return;
+    }
+
+    int xs[MAX_UNITS], ys[MAX_UNITS];
+    int cur = 0, loop = 0, maxit = 65536 * n, min_dist = 16;
+    while (cur < n && loop < maxit) {
+        int xp = FN(K_RANDOM_RANGE, int, int, int)(1, 26);
+        int yp = FN(K_RANDOM_RANGE, int, int, int)(-12, 12);
+        if (cur == 0) { xs[0] = xp; ys[0] = yp; cur++; continue; }
+        int ok = 1;
+        for (int i = 0; i < cur; i++) {
+            float dx = (float)(xs[i] - xp), dy = (float)(ys[i] - yp);
+            if (sqrtf(dx * dx + dy * dy) < (float)min_dist) { ok = 0; break; }
+        }
+        if (ok) { xs[cur] = xp; ys[cur] = yp; cur++; }
+        loop++;
+        if (loop == 8192 || loop == 16384 || loop == 32768) min_dist /= 2;
+    }
+    while (cur < n) {
+        xs[cur] = FN(K_RANDOM_RANGE, int, int, int)(1, 26);
+        ys[cur] = FN(K_RANDOM_RANGE, int, int, int)(-12, 12);
+        cur++;
+    }
+    for (int i = 0; i < n; i++) {
+        void *f = field(units[i], F_UNIT_FORMATION);
+        if (f) change_formation_pos(f, xs[i], ys[i]);
+    }
+    LOG("[mod finnal-battle] PosShuffle scatter: %d enemies", n);
+}
+
 static void spawn_phase(void *bom, int phase) {
     void *stage = singleton(K_STAGECONTROLLER_INSTANCE_SLOT);
     if (!stage) { LOG("[RED] [mod finnal-battle] could not resolve StageController"); return; }
@@ -192,18 +291,35 @@ static void spawn_phase(void *bom, int phase) {
             slot = 1;
         } else if (benched) *(int *)((uint8_t *)unit + F_UNIT_INDEX) = 0;
         else slot++;
+        clone_formation(unit);
     }
     LOG("[mod finnal-battle] wave %d: %d of %d enemies added", phase, spawned, k_phases[phase - 1].count);
 }
 
-static void assign_indices(void *bom) {
-    void *units[MAX_UNITS];
-    int n = snapshot(unit_list(bom, FACTION_ENEMY, 0), units, MAX_UNITS), k = 0;
-    for (int i = 0; i < n; i++) {
-        if (!units[i]) continue;
-        if (k <= STANDING_SLOTS) *(int *)((uint8_t *)units[i] + F_UNIT_INDEX) = k++;
-        else *(int *)((uint8_t *)units[i] + F_UNIT_INDEX) = 0;
+// CheckPhaseFinnal's post-shuffle pass: scale each enemy, map the first five to indices 0-4 / portraits 5-9 (the rest
+// to index 0 / portrait 5), and blink them onto their shuffled cells.
+static void layout_phase(int phase) {
+    pos_shuffle(phase, setting("DM_MOD_FINNAL_SCATTER", 0));
+    void *bom = objects();
+    void *renderer = singleton_behavior(K_UI_CHARACTER_RENDERER_SLOT);
+    if (!renderer) LOG("[RED] [mod finnal-battle] could not resolve UICharacterRenderer");
+    void *list = unit_list(bom, FACTION_ENEMY, 0);
+    int n = list_count(list), standing = 0;
+    for (int k = 0; k < n; k++) {
+        void *unit = list_get(list, k);
+        if (!unit) continue;
+        void *view = field(unit, F_UNIT_VIEW);
+        if (view) FN(K_UNIT_VIEW_CHANGE_SCALE, void, void *, int, const void *)(view, MAP_SIZE_L, NULL);
+        void *udata = field(field(unit, F_UNIT_UNIT_DATA), F_UNIT_DATA_UNIT);
+        int slot = standing <= STANDING_SLOTS ? standing : 0;
+        *(int *)((uint8_t *)unit + F_UNIT_INDEX) = slot;
+        if (renderer && udata)
+            FN(K_UI_SET_CHARACTER, void, void *, void *, int, int, int, const void *)(renderer, udata, standing <= STANDING_SLOTS ? standing + 5 : 5, 1, 0, NULL);
+        if (standing <= STANDING_SLOTS) standing++;
+        void *move = field(unit, F_UNIT_MOVE_DETAIL);
+        if (move) FN(K_UNIT_RETURN_TO_FORMATION, void, void *, int, const void *)(move, 1, NULL);
     }
+    LOG("[mod finnal-battle] arranged %d enemies", n);
 }
 
 static void round_end_run(uint64_t *r, int param) {
@@ -220,12 +336,19 @@ static void round_end_run(uint64_t *r, int param) {
         LOG("[mod finnal-battle] the last wave is cleared, the stage can finish");
         return;
     }
+    void *map = singleton_behavior(K_HEXAGONAL_MAP_SLOT);
+    if (map) {
+        FN(K_HEX_RESET_MAP, void, void *, const void *)(map, NULL);
+        FN(K_HEX_ON_ROUND_START, void, void *, const void *)(map, NULL);
+    }
+    void *cam = singleton_behavior(K_BATTLE_CAM_SLOT);
+    if (cam) FN(K_CAM_RESET, void, void *, const void *)(cam, NULL);
     void *players[MAX_UNITS];
     int np = snapshot(unit_list(bom, FACTION_PLAYER, 1), players, MAX_UNITS);
     for (int i = 0; i < np; i++)
         if (players[i]) refill_librarian(players[i]);
     spawn_phase(bom, s_phase);
-    assign_indices(bom);
+    layout_phase(s_phase);
     FN(K_BATTLEOBJMGR_INIT_UI, void, void *, const void *)(bom, NULL);
     LOG("[mod finnal-battle] wave %d ready: %d enemies, %d librarians", s_phase, list_count(unit_list(bom, FACTION_ENEMY, 1)), np);
 }
