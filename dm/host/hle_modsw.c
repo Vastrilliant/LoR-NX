@@ -14,8 +14,20 @@ static const char *const k_modsw_env[1] = { "" };
 void dm_modsw_apply(void) {
     if (!dm_modsw) return;
     for (int i = 0; i < MODSW_N; i++) {
-        const char *v = getenv(k_modsw_env[i]);
-        const int on = v && v[0] == '1' && !v[1];
+        int on = 0;
+        const char *name = k_modsw_env[i];
+        while (*name && !on) {
+            const char *end = strchr(name, '|');
+            size_t n = end ? (size_t)(end - name) : strlen(name);
+            char env[64];
+            if (n < sizeof env) {
+                memcpy(env, name, n);
+                env[n] = 0;
+                const char *v = getenv(env);
+                on = v && v[0] == '1' && !v[1];
+            }
+            name = end ? end + 1 : name + n;
+        }
         dm_modsw[0x100 + i] = (uint8_t)on;
         if (on) LOG("[mod] %s: on", k_modsw_env[i]);
     }

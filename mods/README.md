@@ -25,7 +25,7 @@ A mod with an `exefs` entry in its `mod.json` is made of Atmosphère exefs patch
 
 ```
 mods/<id>/
-  mod.json   id, title, launcher (env, label, note), exefs (the folder of the patch files)
+  mod.json   id, title, launcher (env, label, note), exefs (the folder of the patch files), exefs_also (more env switches of other mods that turn the same patches on: the byte is 1 while any of them is 1)
   expect     optional: {build ID: {text offset: the game's original word}} for every patched word; apply_mods.py checks it covers the patches and the rewriter stops when the game's word differs (a wrong offset or build)
   exefs/     <NSO build ID>.ips (64 hex digits, the name Atmosphère uses) and / or *.pchtxt (@nsobid- line, hex patches, offset_shift as the file sets it)
 ```
@@ -33,6 +33,10 @@ mods/<id>/
 Every word a patch changes becomes a switchable patch: `scripts/apply_mods.py` lists the words in `patches.json` (`SWITCH`, with the text offset, the mod's switch number and the patched word), and the rewriter (`dm/tools/patch_nso.py`, "Switchable patches"; stubs in `dm/tools/nso_switch.py`) replaces the instruction with a branch to a stub that runs the patched word when the mod's switch byte is 1 and the game's own word otherwise. `dm/host/hle_modsw.c` writes the bytes when the game starts from the mods' env switches (the Mods section of the launcher, `Documents/env.txt` wins), so with every switch off the game runs as it does without the mods. The choice is made at run time because the iPhone cannot write to code pages. A change takes effect at the next start, as for the other mods.
 
 Offsets: an `.ips` file counts from the start of the NSO file (Atmosphère takes the 0x100-byte header off), a `.pchtxt` counts as `offset_shift` says; both give the text offset the rewriter uses (the same as the `obs` rows of the other mods). A patch must cover whole instructions at 4-byte aligned offsets, and only the build named in its file is patched (Library of Ruina 1.0.3, build ID `aeea627d...`). The rewrite log lists each site with the instruction it replaces (`switch N at ...`), and `main.switch.tsv` beside the rewritten modules has the same list: check a new patch's sites there. A site that is already a rewrite site (an x18, tpidr or svc instruction, a lock acquire) or an instruction the stub cannot move (`ldr` literal) stops the rewrite with a message.
+
+## Content mods
+
+A mod in the *Content* category adds game content through the game's own Steam Workshop mod loader, as `casual-mode` does: its `romfs/` holds one workshop mod folder (`Data/Mods/<ID>/` with `StageModInfo.xml`, `Data/` and an `Assemblies/` folder with no DLL, which IL2CPP cannot load). The loader's activation (`mods/casual-mode/host.c`) and its selection patch (`casual-mode/exefs`) are shared: `casual-mode` runs them while its own switch or the switch of a Content mod is on (`exefs_also` and the env test in `host.c`), so a new Content mod needs no gates or patches of its own and its RomFS folder is added to the overlay only while its switch is on. A workshop mod's managed code (a DLL with stage managers or passives) is ported to host callbacks in the Content mod's own `host.c`.
 
 ## RomFS files of a mod
 

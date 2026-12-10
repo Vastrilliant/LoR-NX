@@ -11,6 +11,7 @@
   },
   "game": "Library of Ruina 1.0.3",
   "exefs": "exefs",
+  "exefs_also": ["DM_MOD_FINNALBATTLE"],
     "expect": {
     "aeea627ddbd1214764dfef5f965e94a2": {
     "0x1b0e4f0": "d102c3ff"

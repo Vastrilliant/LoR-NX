@@ -1,0 +1,97 @@
+{
+  "id": "finnal-battle",
+  "title": "The Finnal Battle (Library of Ruina)",
+  "description": "uGuardian's The Finnal Battle (Workshop 2604058078), loaded by the game's own mod loader from the mod's RomFS folder (Data/Mods/FinnalBattle), through the loader activation and selection patch of casual-mode. The Switch build's IL2CPP code cannot load the mod's DLL, so its wave manager and passives are ported to host callbacks; the settings of its Finnal.ini are launcher settings. For Library of Ruina 1.0.3.",
+  "launcher": {
+    "env": "DM_MOD_FINNALBATTLE",
+    "category": "Content",
+    "label": "The Finnal Battle",
+    "order": 100,
+    "note": "Take on a reception with multiple waves of enemies. Mod by [uGuardian’s Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2604058078)"
+  },
+  "settings": [
+    {
+      "env": "DM_MOD_FINNAL_CHILDNERF",
+      "kind": "toggle",
+      "label": "Child Immobilize Nerf",
+      "note": "The Crying Children will not immobilize you if you only have one person on the field.",
+      "default": "0"
+    },
+    {
+      "env": "DM_MOD_FINNAL_SCATTER",
+      "kind": "toggle",
+      "label": "Scatter Mode",
+      "note": "Reverts to the old enemy scattering behavior. (Note: New behavior isn't supported for all waves yet)",
+      "default": "0"
+    },
+    {
+      "env": "DM_MOD_FINNAL_PLUTOOFF",
+      "kind": "toggle",
+      "label": "Pluto Off",
+      "note": "Turns off Pluto during Ensemble 1, since he's currently extremely buggy.",
+      "default": "0"
+    },
+    {
+      "env": "DM_MOD_FINNAL_DICESPEEDUP",
+      "kind": "toggle",
+      "label": "Dice Speed Up",
+      "note": "Removes pauses after die rolls to speed up the turn a bit.",
+      "default": "1"
+    },
+    {
+      "env": "DM_MOD_FINNAL_HEADMODE",
+      "kind": "choice",
+      "label": "Hardmode Head",
+      "note": "How The Head plays its pages.",
+      "default": "0",
+      "options": [
+        ["0", "Same order as the base reception"],
+        ["1", "Random (AI chosen) order"],
+        ["2", "Random order, double light regeneration and card draw"]
+      ]
+    },
+    {
+      "env": "DM_MOD_FINNAL_XIAONULLSTART",
+      "kind": "choice",
+      "label": "Xiao Powernull Start",
+      "note": "How many turns before Xiao uses her powernull.",
+      "default": "0",
+      "options": [
+        ["-1", "Never"],
+        ["0", "0 turns"],
+        ["1", "1 turn"],
+        ["2", "2 turns"],
+        ["3", "3 turns"],
+        ["4", "4 turns"],
+        ["5", "5 turns"],
+        ["6", "6 turns"],
+        ["7", "7 turns"],
+        ["8", "8 turns"],
+        ["9", "9 turns"],
+        ["10", "10 turns"]
+      ]
+    },
+    {
+      "env": "DM_MOD_FINNAL_XIAONULLCOOLDOWN",
+      "kind": "choice",
+      "label": "Xiao Powernull Cooldown",
+      "note": "How many turns between Xiao's powernulls. Never means she only uses it the first time.",
+      "default": "1",
+      "options": [
+        ["-1", "Never"],
+        ["0", "0 turns"],
+        ["1", "1 turn"],
+        ["2", "2 turns"],
+        ["3", "3 turns"],
+        ["4", "4 turns"],
+        ["5", "5 turns"],
+        ["6", "6 turns"],
+        ["7", "7 turns"],
+        ["8", "8 turns"],
+        ["9", "9 turns"],
+        ["10", "10 turns"]
+      ]
+    }
+  ],
+  "game": "Library of Ruina 1.0.3"
+}

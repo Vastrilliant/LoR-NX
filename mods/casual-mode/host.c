@@ -33,8 +33,9 @@ static int mod_enabled(void) {
     static int on = -1;
     if (on < 0) {
         const char *v = getenv("DM_MOD_CASUALMODE");
-        on = v && v[0] == '1';
-        LOG("[mod casual-mode] %s (DM_MOD_CASUALMODE=%s)", on ? "on" : "off", v ? v : "unset");
+        const char *f = getenv("DM_MOD_FINNALBATTLE");
+        on = (v && v[0] == '1') || (f && f[0] == '1');
+        LOG("[mod casual-mode] loader %s (DM_MOD_CASUALMODE=%s, DM_MOD_FINNALBATTLE=%s)", on ? "on" : "off", v ? v : "unset", f ? f : "unset");
     }
     return on;
 }

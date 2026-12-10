@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<NormalInvitation xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Version>1.1</Version>
+  <Workshop>
+    <ID>FinnalBattle</ID>
+    <Title>The Finnal Battle</Title>
+    <Description>The ultimate reception is back! Fight all the receptions in the game as massive 20+ member back to back waves!
+
+Recipe: Two Impuritas
+
+The enemies show up in waves, you change floors automatically when you run out of people on a floor.
+
+
+Message for BBE users:
+This mod is compatible with BBE, even without the compatibility patch.
+(Compatibility patch is no longer needed for any mods)
+
+
+Has configuration support in an .ini file inside the saves folder inside a subfolder called ModConfigs.
+Windows: %AppData%\..\LocalLow\Project Moon\LibraryOfRuina\ModConfigs\Finnal.ini
+
+ConfigName ﻿(DefaultValue): Description
+
+ChildImmobilizeNerf (false): The Crying Children will not immobilize you if you only have one person on the field.
+ScatterMode (false): Reverts to the old enemy scattering behavior. (Note: New behavior isn't supported for all waves yet)
+PlutoOff (false): Turns off Pluto during Ensemble 1, since he's currently extremely buggy
+DiceSpeedUp (true): Requires Harmony, Removes pauses after die rolls to speed up the turn a bit.
+HardmodeHead (0): When 0, The Head uses cards in the same order as the base reception. When 1, uses cards in a random (AI chosen) order, when 2, also plays in a random order, but doubles light regeneration and card draw.
+XiaoNullStart (0): How many turns before Xiao uses her powernull. If set to negative she'll never use it.
+XiaoNullCooldown (1): How many turns between powernulls. If set to negative she'll never do it after the first time.
+
+
+
+Still very Beta, please submit bug reports in the discussions tab or on GitHub, will probably be updated regularly.
+GitHub issues link: https://github.com/uGuardian/LoRMods/issues
+
+Has optional support for Harmony, which is most commonly added through BepInEx, BBE, or BaseMod
+If Harmony isn't loaded, the logs will have more errors and the show all enemy targetlines option will be turned off at the start of every turn. This is to prevent a softlock.
+
+Has optional support for Workshop BaseMod now, which can be found here: https://steamcommunity.com/sharedfiles/filedetails/?id=2603522001
+
+Special thanks to "Yw L" who created the original mod, and who's code is still present in several parts of this mod!
+You can find the original here: https://www.nexusmods.com/libraryofruina/mods/88</Description>
+    <Tag>Invitation</Tag>
+    <PreviewImage>C:\Users\Sean\Downloads\pictures\Discord\FinnalThumb.png</PreviewImage>
+  </Workshop>
+  <InvitationFile>
+    <Stage Exist="true">
+      <Path>\Data\StageInfo.xml</Path>
+    </Stage>
+    <EnemyUnit Exist="true">
+      <Path>\Data\EnemyUnitInfo.xml</Path>
+    </EnemyUnit>
+    <EquipPage_Enemy Exist="true">
+      <Path>\Data\EquipPage_Enemy.xml</Path>
+    </EquipPage_Enemy>
+    <EquipPage_Librarian Exist="true">
+      <Path>\Data\EquipPage_Librarian.xml</Path>
+    </EquipPage_Librarian>
+    <DropBook Exist="true">
+      <Path>\Data\Dropbook.xml</Path>
+    </DropBook>
+    <CardDropTable Exist="true">
+      <Path>\Data\CardDropTable.xml</Path>
+    </CardDropTable>
+    <CardInfo Exist="true">
+      <Path>\Data\CardInfo.xml</Path>
+    </CardInfo>
+    <Deck Exist="true">
+      <Path>\Data\Deck_Enemy.xml</Path>
+    </Deck>
+    <Dialog Exist="true">
+      <Path>\Data\Combat_Dialog.xml</Path>
+    </Dialog>
+    <BookDesc Exist="true">
+      <Path>\Data\BookStory.xml</Path>
+    </BookDesc>
+    <Passive Exist="true">
+      <Path>\Data\PassiveList.xml</Path>
+    </Passive>
+  </InvitationFile>
+</NormalInvitation>

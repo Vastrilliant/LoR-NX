@@ -160,7 +160,7 @@ def main():
         if mod.get('exefs'):
             if env in switch_env: sys.exit(f'[RED] {mid}: {env} is already the switch of another mod')
             if len(switch_env) >= MAX_SWITCHES: sys.exit(f'[RED] more than {MAX_SWITCHES} mods with exefs patches')
-            idx = len(switch_env); switch_env.append(env)
+            idx = len(switch_env); switch_env.append('|'.join([env, *mod.get('exefs_also', [])]))
             for bid, rows in exefs_rows(mid, os.path.join(d, mod['exefs']), lambda name: f'mod {mid}: {name}').items():
                 expect = {int(k, 0): v.lower() for k, v in mod.get('expect', {}).get(bid, {}).items()}
                 for v in expect.values():
