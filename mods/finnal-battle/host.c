@@ -1,0 +1,269 @@
+#include "dm.h"
+#include "hle_mods_gen.h"
+
+void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
+
+#define K_BATTLEOBJMGR_GET_INSTANCE 0x28807A0u
+#define K_BATTLEOBJMGR_INIT_UI 0x28848B0u
+#define K_BATTLEOBJMGR_UNREGISTER 0x2885120u
+#define K_BATTLEOBJMGR_GET_LIST 0x28853A0u
+#define K_BATTLEOBJMGR_GET_ALIVE_LIST 0x2885570u
+#define K_BATTLEOBJMGR_GET_UNIT_WITH_INDEX 0x2886E80u
+#define K_UNIT_IS_DEAD 0x1EEEF80u
+#define K_UNIT_GET_EMOTION_DETAIL 0x1EEFAA0u
+#define K_UNIT_RECOVER_HP 0x1EFB8D0u
+#define K_UNIT_RECOVER_BREAK_LIFE 0x1EF1DF0u
+#define K_BREAK_RECOVER_BREAK 0x1B2F810u
+#define K_SLOT_RECOVER_PLAY_POINT 0x1B2F010u
+#define K_ALLY_DRAW_CARDS 0x1EF1750u
+#define K_EMOTION_SET_LEVEL 0x1B40590u
+#define K_PASSIVE_ON_CREATED 0x1E803F0u
+#define K_PASSIVE_ON_UNIT_CREATED 0x1E7FB70u
+#define K_PASSIVE_ON_WAVE_START 0x1E7F950u
+#define K_STAGE_ADD_NEW_UNIT 0x1CFDD40u
+#define K_SINGLETON_GET_INSTANCE 0x2D5CA30u
+#define K_METADATA_INIT 0x3916C0u
+#define K_STAGECONTROLLER_INSTANCE_SLOT 0x4FCA108u
+
+#define F_UNIT_INDEX 0x48
+#define F_UNIT_BREAK_DETAIL 0xB0
+#define F_UNIT_CARD_SLOT_DETAIL 0x100
+#define F_UNIT_ALLY_CARD_DETAIL 0x110
+#define F_UNIT_PASSIVE_DETAIL 0x128
+#define F_LIST_ITEMS 0x10
+#define F_LIST_SIZE 0x18
+#define F_ARRAY_DATA 0x20
+#define F_STRING_LENGTH 0x10
+#define F_STRING_CHARS 0x14
+
+#define FACTION_ENEMY 0
+#define FACTION_PLAYER 1
+#define LAST_WAVE 12
+#define MAX_UNITS 128
+#define STANDING_SLOTS 4
+
+#define FN(rva, ret, ...) ((ret (*)(__VA_ARGS__))(s_main + (rva)))
+
+static const int k_phase1[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1001, 1002, 1003, 1004 };
+static const int k_phase2[] = { 10001, 10002, 10003, 10004, 10005, 10006, 11001, 11002, 11003, 11004, 11005, 11006 };
+static const int k_phase3[] = { 20001, 20002, 20003, 20004, 20005, 20006, 20007, 20008, 20009, 20010, 21001, 21002, 21003, 21004, 21005, 21006, 21007, 21008, 21009, 21010, 21011, 21012, 21013 };
+static const int k_phase4[] = { 30001, 30002, 30003, 30004, 30005, 30006, 30007, 30008, 30009, 30010, 30011, 30012, 30013, 30014, 30015, 30016, 30018, 30019, 30020, 30021, 30022, 30023, 30024, 30025, 30026, 30027, 30028, 31001, 31002, 31003, 31004 };
+static const int k_phase5[] = { 40001, 40002, 40003, 40004, 40005, 40006, 40007, 40008, 40011, 40012, 40013, 40015, 40016, 40017, 40018, 40019, 40020, 40021, 40022, 40023, 40024, 40025, 40026, 42001, 42002, 42003, 42004, 42101, 42005, 42006, 42007, 42201, 42008, 41001, 41002, 43001, 43002, 43003, 43004 };
+static const int k_phase6[] = { 50001, 50002, 50003, 50004, 50005, 50006, 50007, 50008, 50009, 50105, 50010, 50011, 50012, 50013, 50015, 50016, 50017, 51001, 51002, 50018, 50019, 50020, 50021, 50023, 50024, 50025, 50026, 50101, 50102, 50103, 43005 };
+static const int k_phase7[] = { 50022, 50031, 50032, 50033, 50034, 50101, 50102, 50103, 50035, 50036, 50037, 50038, 50051, 50039, 50040 };
+static const int k_phase8[] = { 60001, 60101, 60002, 60003, 60004 };
+static const int k_phase9[] = { 1301011, 1301021, 1302011, 1302021, 1303011, 1303021, 1304011, 1304021, 1304031, 1305011, 1305021, 1305031, 1307011, 1307021, 1307031, 1307041, 1307051, 1308011, 1308021, 1306011, 1310011, 1309011, 1309021 };
+static const int k_phase10[] = { 60005, 60006, 60007, 60107 };
+static const int k_phase11[] = { 1408011, 1410011, 1409011, 1409021, 1405011, 1405021, 1405031, 1405041, 1407011, 1406011, 1403011, 1404011, 1401011, 1402011 };
+static const int k_phase12[] = { 80001, 80002 };
+
+static const struct { const int *ids; int count; } k_phases[] = {
+    { k_phase1, (int)(sizeof k_phase1 / sizeof k_phase1[0]) },
+    { k_phase2, (int)(sizeof k_phase2 / sizeof k_phase2[0]) },
+    { k_phase3, (int)(sizeof k_phase3 / sizeof k_phase3[0]) },
+    { k_phase4, (int)(sizeof k_phase4 / sizeof k_phase4[0]) },
+    { k_phase5, (int)(sizeof k_phase5 / sizeof k_phase5[0]) },
+    { k_phase6, (int)(sizeof k_phase6 / sizeof k_phase6[0]) },
+    { k_phase7, (int)(sizeof k_phase7 / sizeof k_phase7[0]) },
+    { k_phase8, (int)(sizeof k_phase8 / sizeof k_phase8[0]) },
+    { k_phase9, (int)(sizeof k_phase9 / sizeof k_phase9[0]) },
+    { k_phase10, (int)(sizeof k_phase10 / sizeof k_phase10[0]) },
+    { k_phase11, (int)(sizeof k_phase11 / sizeof k_phase11[0]) },
+    { k_phase12, (int)(sizeof k_phase12 / sizeof k_phase12[0]) }
+};
+
+static uint8_t *s_main;
+static void *s_mgr;
+static int s_phase, s_finished;
+
+static uint8_t *main_base(void) {
+    if (!s_main)
+        for (int i = 0; i < g_nmod; i++)
+            if (!strcmp(g_mod[i].name, "main") && !g_mod[i].nro) { s_main = g_mod[i].base; break; }
+    return s_main;
+}
+
+static int mod_enabled(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *v = getenv("DM_MOD_FINNALBATTLE");
+        on = v && v[0] == '1';
+        LOG("[mod finnal-battle] %s (DM_MOD_FINNALBATTLE=%s)", on ? "on" : "off", v ? v : "unset");
+    }
+    return on;
+}
+
+static int setting(const char *name, int fallback) {
+    const char *v = getenv(name);
+    return v && v[0] ? atoi(v) : fallback;
+}
+
+static void *field(void *self, uintptr_t off) { return self ? *(void *const *)((uintptr_t)self + off) : NULL; }
+static int list_count(void *list) { return list ? *(const int *)((uintptr_t)list + F_LIST_SIZE) : 0; }
+static void *list_get(void *list, int index) {
+    void *items = field(list, F_LIST_ITEMS);
+    if (!items || index < 0 || index >= list_count(list)) return NULL;
+    return *(void *const *)((uintptr_t)items + F_ARRAY_DATA + sizeof(void *) * (size_t)index);
+}
+
+static int string_is(void *str, const char *want) {
+    if (!str) return 0;
+    int n = *(const int *)((uint8_t *)str + F_STRING_LENGTH);
+    const uint16_t *chars = (const uint16_t *)((uint8_t *)str + F_STRING_CHARS);
+    if ((size_t)n != strlen(want)) return 0;
+    for (int i = 0; i < n; i++)
+        if (chars[i] != (uint8_t)want[i]) return 0;
+    return 1;
+}
+
+static void *singleton(uintptr_t slot_rva) {
+    void **slot = *(void ***)(s_main + slot_rva);
+    if (!slot) return NULL;
+    if (!*slot) FN(K_METADATA_INIT, void, void *)(slot);
+    void *method_info = *slot;
+    if (!method_info) return NULL;
+    return FN(K_SINGLETON_GET_INSTANCE, void *, void *)(method_info);
+}
+
+static void *objects(void) { return FN(K_BATTLEOBJMGR_GET_INSTANCE, void *, const void *)(NULL); }
+
+static void *unit_list(void *bom, int faction, int alive) {
+    return alive ? FN(K_BATTLEOBJMGR_GET_ALIVE_LIST, void *, void *, int, const void *)(bom, faction, NULL)
+                 : FN(K_BATTLEOBJMGR_GET_LIST, void *, void *, int, const void *)(bom, faction, NULL);
+}
+
+static int snapshot(void *list, void **out, int cap) {
+    int n = list_count(list);
+    if (n > cap) n = cap;
+    for (int i = 0; i < n; i++) out[i] = list_get(list, i);
+    return n;
+}
+
+static void refill_librarian(void *unit) {
+    FN(K_UNIT_RECOVER_HP, void, void *, int, const void *)(unit, 20, NULL);
+    FN(K_BREAK_RECOVER_BREAK, void, void *, int, const void *)(field(unit, F_UNIT_BREAK_DETAIL), 20, NULL);
+    FN(K_UNIT_RECOVER_BREAK_LIFE, void, void *, int, int, const void *)(unit, 1, 0, NULL);
+    FN(K_SLOT_RECOVER_PLAY_POINT, int, void *, int, const void *)(field(unit, F_UNIT_CARD_SLOT_DETAIL), 4, NULL);
+    FN(K_ALLY_DRAW_CARDS, void, void *, int, const void *)(field(unit, F_UNIT_ALLY_CARD_DETAIL), 2, NULL);
+}
+
+static void clean_dead_enemies(void *bom) {
+    void *units[MAX_UNITS];
+    int n = snapshot(unit_list(bom, FACTION_ENEMY, 0), units, MAX_UNITS), removed = 0;
+    for (int i = 0; i < n; i++)
+        if (units[i] && (FN(K_UNIT_IS_DEAD, int, void *, const void *)(units[i], NULL) & 1)) {
+            FN(K_BATTLEOBJMGR_UNREGISTER, void, void *, void *, const void *)(bom, units[i], NULL);
+            removed++;
+        }
+    LOG("[mod finnal-battle] cleaned %d dead enemies of %d", removed, n);
+}
+
+static int enemy_height(int id) {
+    if (id == 42001) return 330;
+    if (id == 42101) return 270;
+    if (id == 42201) return 210;
+    return -1;
+}
+
+static void spawn_phase(void *bom, int phase) {
+    void *stage = singleton(K_STAGECONTROLLER_INSTANCE_SLOT);
+    if (!stage) { LOG("[RED] [mod finnal-battle] could not resolve StageController"); return; }
+    int pluto_off = setting("DM_MOD_FINNAL_PLUTOOFF", 0);
+    int slot = 0, benched = 0, spawned = 0;
+    for (int k = 0; k < k_phases[phase - 1].count; k++) {
+        int id = k_phases[phase - 1].ids[k];
+        if (phase == 9 && pluto_off && (id == 1309011 || id == 1309021)) continue;
+        FN(K_STAGE_ADD_NEW_UNIT, void *, void *, int, int, int, int, const void *)(stage, FACTION_ENEMY, id, slot, enemy_height(id), NULL);
+        void *unit = FN(K_BATTLEOBJMGR_GET_UNIT_WITH_INDEX, void *, void *, int, int, const void *)(bom, FACTION_ENEMY, slot, NULL);
+        if (!unit) { LOG("[RED] [mod finnal-battle] no unit at index %d after adding enemy %d", slot, id); continue; }
+        void *passives = field(unit, F_UNIT_PASSIVE_DETAIL);
+        FN(K_PASSIVE_ON_CREATED, void, void *, const void *)(passives, NULL);
+        FN(K_PASSIVE_ON_UNIT_CREATED, void, void *, const void *)(passives, NULL);
+        FN(K_PASSIVE_ON_WAVE_START, void, void *, const void *)(passives, NULL);
+        void *emotion = FN(K_UNIT_GET_EMOTION_DETAIL, void *, void *, const void *)(unit, NULL);
+        FN(K_EMOTION_SET_LEVEL, void, void *, int, const void *)(emotion, phase + 1 < 5 ? phase + 1 : 5, NULL);
+        FN(K_SLOT_RECOVER_PLAY_POINT, int, void *, int, const void *)(field(unit, F_UNIT_CARD_SLOT_DETAIL), 5, NULL);
+        FN(K_ALLY_DRAW_CARDS, void, void *, int, const void *)(field(unit, F_UNIT_ALLY_CARD_DETAIL), 4, NULL);
+        spawned++;
+        if (slot == STANDING_SLOTS && !benched) {
+            benched = 1;
+            void *first = FN(K_BATTLEOBJMGR_GET_UNIT_WITH_INDEX, void *, void *, int, int, const void *)(bom, FACTION_ENEMY, 1, NULL);
+            if (first) *(int *)((uint8_t *)first + F_UNIT_INDEX) = 0;
+            slot = 1;
+        } else if (benched) *(int *)((uint8_t *)unit + F_UNIT_INDEX) = 0;
+        else slot++;
+    }
+    LOG("[mod finnal-battle] wave %d: %d of %d enemies added", phase, spawned, k_phases[phase - 1].count);
+}
+
+static void assign_indices(void *bom) {
+    void *units[MAX_UNITS];
+    int n = snapshot(unit_list(bom, FACTION_ENEMY, 0), units, MAX_UNITS), k = 0;
+    for (int i = 0; i < n; i++) {
+        if (!units[i]) continue;
+        if (k <= STANDING_SLOTS) *(int *)((uint8_t *)units[i] + F_UNIT_INDEX) = k++;
+        else *(int *)((uint8_t *)units[i] + F_UNIT_INDEX) = 0;
+    }
+}
+
+static void round_end_run(uint64_t *r, int param) {
+    (void)r; (void)param;
+    if (!main_base()) return;
+    void *bom = objects();
+    if (!bom) return;
+    if (list_count(unit_list(bom, FACTION_ENEMY, 1)) > 0) return;
+    clean_dead_enemies(bom);
+    s_phase++;
+    LOG("[mod finnal-battle] starting wave %d", s_phase);
+    if (s_phase > LAST_WAVE) {
+        s_finished = 1;
+        LOG("[mod finnal-battle] the last wave is cleared, the stage can finish");
+        return;
+    }
+    void *players[MAX_UNITS];
+    int np = snapshot(unit_list(bom, FACTION_PLAYER, 1), players, MAX_UNITS);
+    for (int i = 0; i < np; i++)
+        if (players[i]) refill_librarian(players[i]);
+    spawn_phase(bom, s_phase);
+    assign_indices(bom);
+    FN(K_BATTLEOBJMGR_INIT_UI, void, void *, const void *)(bom, NULL);
+    LOG("[mod finnal-battle] wave %d ready: %d enemies, %d librarians", s_phase, list_count(unit_list(bom, FACTION_ENEMY, 1)), np);
+}
+
+static void on_manager_created(uint64_t *r, int p) {
+    (void)p;
+    if (!mod_enabled() || !main_base()) return;
+    if (!string_is((void *)r[19], "UltimaAgain")) return;
+    s_mgr = (void *)r[21];
+    s_phase = 0;
+    s_finished = 0;
+    LOG("[mod finnal-battle] stage manager %p created for UltimaAgain", s_mgr);
+}
+
+static void on_wave_start(uint64_t *r, int p) {
+    (void)p;
+    if (!s_mgr || (void *)r[0] != s_mgr) return;
+    s_phase = 0;
+    s_finished = 0;
+    LOG("[mod finnal-battle] battle start: ChildImmobilizeNerf=%d ScatterMode=%d PlutoOff=%d DiceSpeedUp=%d HeadMode=%d XiaoNullStart=%d XiaoNullCooldown=%d",
+        setting("DM_MOD_FINNAL_CHILDNERF", 0), setting("DM_MOD_FINNAL_SCATTER", 0), setting("DM_MOD_FINNAL_PLUTOOFF", 0), setting("DM_MOD_FINNAL_DICESPEEDUP", 1),
+        setting("DM_MOD_FINNAL_HEADMODE", 0), setting("DM_MOD_FINNAL_XIAONULLSTART", 0), setting("DM_MOD_FINNAL_XIAONULLCOOLDOWN", 1));
+}
+
+static void on_round_end_last(uint64_t *r, int p) {
+    if (!s_mgr || (void *)r[0] != s_mgr) return;
+    dm_mod_gate_run(r, p, round_end_run);
+}
+
+static void on_is_stage_finishable(uint64_t *r, int p) {
+    (void)p;
+    if (!s_mgr || (void *)r[0] != s_mgr) return;
+    r[0] = (uint64_t)s_finished;
+}
+
+__attribute__((constructor)) static void mod_finnal_battle_attach(void) {
+    gate_obs_set(MODGATE_FINNAL_BATTLE_MANAGER_CREATED, on_manager_created);
+    gate_obs_set(MODGATE_FINNAL_BATTLE_WAVE_START, on_wave_start);
+    gate_obs_set(MODGATE_FINNAL_BATTLE_ROUND_END_LAST, on_round_end_last);
+    gate_obs_set(MODGATE_FINNAL_BATTLE_IS_STAGE_FINISHABLE, on_is_stage_finishable);
+}

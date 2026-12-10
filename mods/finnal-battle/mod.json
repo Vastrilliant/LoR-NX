@@ -1,7 +1,7 @@
 {
   "id": "finnal-battle",
   "title": "The Finnal Battle (Library of Ruina)",
-  "description": "uGuardian's The Finnal Battle (Workshop 2604058078), loaded by the game's own mod loader from the mod's RomFS folder (Data/Mods/FinnalBattle), through the loader activation and selection patch of casual-mode. The Switch build's IL2CPP code cannot load the mod's DLL, so its wave manager and passives are ported to host callbacks; the settings of its Finnal.ini are launcher settings. For Library of Ruina 1.0.3.",
+  "description": "uGuardian's The Finnal Battle (Workshop 2604058078), loaded by the game's own mod loader from the mod's RomFS folder (Data/Mods/FinnalBattle), through the loader activation and selection patch of casual-mode. The Switch build's IL2CPP code cannot load the mod's DLL, so the game builds its base stage manager for the stage's UltimaAgain script and host callbacks on that manager's methods port the wave logic (wave spawning so far). The settings of its Finnal.ini are launcher settings. For Library of Ruina 1.0.3.",
   "launcher": {
     "env": "DM_MOD_FINNALBATTLE",
     "category": "Content",
@@ -45,9 +45,18 @@
       "note": "How The Head plays its pages.",
       "default": "0",
       "options": [
-        ["0", "Same order as the base reception"],
-        ["1", "Random (AI chosen) order"],
-        ["2", "Random order, double light regeneration and card draw"]
+        [
+          "0",
+          "Same order as the base reception"
+        ],
+        [
+          "1",
+          "Random (AI chosen) order"
+        ],
+        [
+          "2",
+          "Random order, double light regeneration and card draw"
+        ]
       ]
     },
     {
@@ -57,18 +66,54 @@
       "note": "How many turns before Xiao uses her powernull.",
       "default": "0",
       "options": [
-        ["-1", "Never"],
-        ["0", "0 turns"],
-        ["1", "1 turn"],
-        ["2", "2 turns"],
-        ["3", "3 turns"],
-        ["4", "4 turns"],
-        ["5", "5 turns"],
-        ["6", "6 turns"],
-        ["7", "7 turns"],
-        ["8", "8 turns"],
-        ["9", "9 turns"],
-        ["10", "10 turns"]
+        [
+          "-1",
+          "Never"
+        ],
+        [
+          "0",
+          "0 turns"
+        ],
+        [
+          "1",
+          "1 turn"
+        ],
+        [
+          "2",
+          "2 turns"
+        ],
+        [
+          "3",
+          "3 turns"
+        ],
+        [
+          "4",
+          "4 turns"
+        ],
+        [
+          "5",
+          "5 turns"
+        ],
+        [
+          "6",
+          "6 turns"
+        ],
+        [
+          "7",
+          "7 turns"
+        ],
+        [
+          "8",
+          "8 turns"
+        ],
+        [
+          "9",
+          "9 turns"
+        ],
+        [
+          "10",
+          "10 turns"
+        ]
       ]
     },
     {
@@ -78,20 +123,91 @@
       "note": "How many turns between Xiao's powernulls. Never means she only uses it the first time.",
       "default": "1",
       "options": [
-        ["-1", "Never"],
-        ["0", "0 turns"],
-        ["1", "1 turn"],
-        ["2", "2 turns"],
-        ["3", "3 turns"],
-        ["4", "4 turns"],
-        ["5", "5 turns"],
-        ["6", "6 turns"],
-        ["7", "7 turns"],
-        ["8", "8 turns"],
-        ["9", "9 turns"],
-        ["10", "10 turns"]
+        [
+          "-1",
+          "Never"
+        ],
+        [
+          "0",
+          "0 turns"
+        ],
+        [
+          "1",
+          "1 turn"
+        ],
+        [
+          "2",
+          "2 turns"
+        ],
+        [
+          "3",
+          "3 turns"
+        ],
+        [
+          "4",
+          "4 turns"
+        ],
+        [
+          "5",
+          "5 turns"
+        ],
+        [
+          "6",
+          "6 turns"
+        ],
+        [
+          "7",
+          "7 turns"
+        ],
+        [
+          "8",
+          "8 turns"
+        ],
+        [
+          "9",
+          "9 turns"
+        ],
+        [
+          "10",
+          "10 turns"
+        ]
       ]
     }
   ],
-  "game": "Library of Ruina 1.0.3"
+  "game": "Library of Ruina 1.0.3",
+  "gates": [
+    "manager_created",
+    "wave_start",
+    "round_end_last",
+    "is_stage_finishable"
+  ],
+  "host": "host.c",
+  "obs": {
+    "aeea627ddbd1214764dfef5f965e94a2": [
+      {
+        "gate": "manager_created",
+        "offset": "0x2113e30",
+        "word": "aa1503e0",
+        "reason": "AssemblyManager.CreateInstance_EnemyTeamStageManager, after the base EnemyTeamStageManager constructor ran for a name the game has no type for: x19 = the name, x21 = the new manager"
+      },
+      {
+        "gate": "wave_start",
+        "offset": "0x1f4dd40",
+        "word": "d65f03c0",
+        "reason": "EnemyTeamStageManager.OnWaveStart (the base method, a bare ret): x0 = the manager"
+      },
+      {
+        "gate": "round_end_last",
+        "offset": "0x1f4dd70",
+        "word": "d65f03c0",
+        "reason": "EnemyTeamStageManager.OnRoundEndTheLast (the base method, a bare ret): x0 = the manager, called when the round ends"
+      },
+      {
+        "gate": "is_stage_finishable",
+        "offset": "0x1f4dda4",
+        "word": "d65f03c0",
+        "reason": "EnemyTeamStageManager.IsStageFinishable (the base method, mov w0, #1 then this ret): x0 = the manager and the result"
+      }
+    ]
+  }
 }
