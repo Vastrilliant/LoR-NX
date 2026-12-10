@@ -11,7 +11,7 @@
 #   Registered cuts (CUTS of the patch files, restricted by NSO build ID, see "Registered patches"): before rewriting, the original bytes are asserted one by one and any mismatch aborts; results are listed in <name>.cuts.tsv
 #   Function-matched cuts (MATCH_CUTS of the selected game's patches.py): unknown builds only, unique complete-function and direct-callee fingerprints, then original-byte assertions
 #   Switchable patches (SWITCH of DM_MODS_PATCHES, the exefs patches of the selected mods, see "Switchable patches"): a site's instruction becomes a stub that runs the patched word or the original by a switch byte the host sets at the start; listed in <name>.switch.tsv
-#   Registered observation gates (OBS of the patch files, restricted by build ID): one instruction at the entry is replaced with "enter the host observation callback → execute the original instruction → jump back", so diagnostics modify zero code at runtime; listed in <name>.obs.tsv
+#   Registered observation gates (OBS of the patch files, restricted by build ID): one instruction at the entry is replaced with "enter the host observation callback → execute the original instruction → branch back", except a terminal ret returns directly; listed in <name>.obs.tsv
 # The key page only stores "actual key number × 8" at the end of the data segment, and patch code fetches thread slots indirectly through the key page: the loader may use any key number.
 # Output: <name>.patched.bin (key page and patch area appended after the image at PATCH_OFF; when that would start beyond 112 MB the patch area sits before the base, see FAR; a text longer than a B reaches adds a second one after the image, see TWO), <name>.fixups.tsv (layout and key page index header), <name>.gates.tsv, <name>.sites.tsv, <name>.cuts.tsv, <name>.obs.tsv, <name>.changed.tsv (the text words whose instructions no longer run as the file has them)
 import struct, re, sys, os, glob, shlex, types, importlib.util, multiprocessing, signal
@@ -412,11 +412,11 @@ def site_gate(ins, kind, arg):
     return start
 
 def site_obs(off, oid, word):
-    """Observation gate: original entry instruction → enter the host gate (arg = observation number) → restore x29/x30 → execute the original instruction → jump back to off+4.
+    """Observation gate: enter the host gate (arg = observation number), restore x29/x30, then execute the original instruction.
         The first half of the gate block is word-for-word isomorphic with site_gate; dm_gate saves x0–x28 and the flags in its frame and restores them, so a register keeps its value unless the callback writes it
-        (OBS_STDALLOC_INIT's x2, OBS_UE_REGION's size). Any instruction that can be relocated takes one"""
+        (OBS_STDALLOC_INIT's x2, OBS_UE_REGION's size). A ret is terminal; other relocated instructions branch back to off+4."""
     ins = dis(word, off)
-    assert ins.mnemonic not in ('adr', 'adrp', 'b', 'bl', 'br', 'blr', 'ret', 'cbz', 'cbnz', 'tbz', 'tbnz') and not ins.mnemonic.startswith('b.') \
+    assert ins.mnemonic not in ('adr', 'adrp', 'b', 'bl', 'br', 'blr', 'cbz', 'cbnz', 'tbz', 'tbnz') and not ins.mnemonic.startswith('b.') \
         and not (ins.mnemonic.startswith('ldr') and '[' not in ins.op_str) and not has18(ins), f'observation gate original instruction cannot be relocated {off:#x} {ins.mnemonic} {ins.op_str}'
     start = here()
     for one in (oid if isinstance(oid, (list, tuple)) else [oid]):
@@ -427,7 +427,8 @@ def site_obs(off, oid, word):
         emit(LDP_POST(29, 30, 31, 16))
         gates.append((ret, 'obs', one, off))
     emit(word)
-    emit(B(here(), off + 4))
+    if ins.mnemonic != 'ret':
+        emit(B(here(), off + 4))
     return start
 
 # ---- Exclusive windows ----

@@ -475,6 +475,13 @@ To enroll a cut for any game's own module:
   - The engine region's gate sits on a store that reads x10 (`str x1, [x10, #0x280]`, Octopath Traveler 0 `main+0x12e20`), which the old rule refused: [Unreal's engine address region and its options](memory.md#unreals-engine-address-region-and-its-options).
 - **Note:** the gate table takes the original instruction as a word value (`aa1303e0`), the cut table as bytes (`e00313aa`).
 
+### Observation gate at a terminal return
+
+- **Symptom:** `AssertionError: observation gate original instruction cannot be relocated 0x… ret` when a registered observation site is a bare-return method.
+- **Cause:** `site_obs` rejected `ret` and always appended a branch to `off+4`; a return is terminal and must use the caller's restored link register instead of branching to a continuation.
+- **Fix:** the observation stub now permits `ret`, invokes its callbacks, restores x29/x30, and executes the original `ret` as its final instruction without a branch back. Non-terminal instructions still branch to `off+4`.
+- **Found on:** [Library of Ruina](../../dm/games/0100E7A019246000/README.md), `main` build `aeea627d…`, in the `finnal-battle` mod's `wave_start` (`main+0x1f4dd40`), `round_end_last` (`main+0x1f4dd70`) and `is_stage_finishable` (`main+0x1f4dda4`) hooks.
+
 ## Functions, unwind entries and data in text
 
 ### Unwind header with no search table

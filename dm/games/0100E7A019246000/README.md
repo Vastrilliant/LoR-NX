@@ -35,7 +35,9 @@ Status: plays on the Mac at full speed, from a fresh save and from an existing o
 
 ## Found on this game
 
-No host or tool change was needed. The boot race is the game's own ([Boot](#boot)). A second case of a general mechanism:
+The boot race is the game's own ([Boot](#boot)). The mod hooks also exposed a general rewriter case:
+
+- **Observation gate on a bare `ret` (build fix, runtime untested):** [the reference entry](../../../docs/reference/rewriter.md#observation-gate-at-a-terminal-return). The `finnal-battle` mod's `wave_start` (`main+0x1f4dd40`), `round_end_last` (`main+0x1f4dd70`) and `is_stage_finishable` (`main+0x1f4dda4`) callbacks target base methods whose hook sites are `ret` instructions.
 
 - **Thread stacks placed at random in the stack region:** [the reference entry](../../../docs/reference/memory.md#thread-stacks-placed-at-random-in-the-stack-region); its check as a reproduction on the Mac (`taskpolicy -b`).
 - **Combat pages in the hand ignore a first tap in Touchscreen Mode (Touch pointer mode), fixed:** [the reference entry](../../../docs/reference/services.md#a-press-that-lands-with-the-cursor-is-ignored-by-hover-gated-buttons). `BattleDiceCardUI.OnPointerDown` (`0x1FD6420`) calls `OnPdSubmit` (`0x1FD6430`), which asks `GetClickableState` (`0x1FD6520`); that returns 2, not clickable, while `_bEntered` (`+0x133`) is false, and only `OnPointerEnter` (`0x1FD6D00` -> `ShowDetail`) sets it (`0x1FD6EC8`; `HideDetail` clears it). The finger's cursor jump and press shared one frame, and uGUI runs the press before the enter. The touch-ui mod hooks `OnPdSubmit` (gate `icall_resolved`, param 1) and runs `ShowDetail` first when `_bEntered` is false, so the tap lands in one frame with no added delay.
