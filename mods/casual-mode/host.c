@@ -10,8 +10,15 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_METADATA_INIT 0x3916C0u
 #define K_MODCONTENTMANAGER_INSTANCE_SLOT 0x51D95F0u
 
+#define F_MANAGER_LOADED 0x10
 #define F_MANAGER_ALL_MODS 0x18
+#define F_MANAGER_LOGS 0x20
+#define F_LIST_ITEMS 0x10
 #define F_LIST_SIZE 0x18
+#define F_ARRAY_FIRST 0x20
+#define F_STRING_LENGTH 0x10
+#define F_STRING_CHARS 0x14
+#define MAX_LOG_LINES 48
 
 static void *s_manager;
 static int s_activated;
@@ -30,6 +37,33 @@ static int mod_enabled(void) {
         LOG("[mod casual-mode] %s (DM_MOD_CASUALMODE=%s)", on ? "on" : "off", v ? v : "unset");
     }
     return on;
+}
+
+static int list_count(void *list) {
+    return list ? *(const int *)((uint8_t *)list + F_LIST_SIZE) : 0;
+}
+
+static void log_string(const char *label, void *str) {
+    if (!str) return;
+    int n = *(const int *)((uint8_t *)str + F_STRING_LENGTH);
+    const uint16_t *chars = (const uint16_t *)((uint8_t *)str + F_STRING_CHARS);
+    char buf[512];
+    int k = 0;
+    for (int i = 0; i < n && k < (int)sizeof buf - 1; i++) buf[k++] = chars[i] < 128 ? (char)chars[i] : '?';
+    buf[k] = 0;
+    LOG("[mod casual-mode] %s%s", label, buf);
+}
+
+static void log_manager_state(void) {
+    uint8_t *m = (uint8_t *)s_manager;
+    int loaded = list_count(*(void **)(m + F_MANAGER_LOADED));
+    void *logs = *(void **)(m + F_MANAGER_LOGS);
+    int nlogs = list_count(logs);
+    LOG("[mod casual-mode] %d content(s) loaded, %d line(s) in the game's mod log", loaded, nlogs);
+    if (!logs || nlogs <= 0) return;
+    uint8_t *items = *(uint8_t **)((uint8_t *)logs + F_LIST_ITEMS);
+    if (!items) return;
+    for (int i = 0; i < nlogs && i < MAX_LOG_LINES; i++) log_string("mod log: ", ((void **)(items + F_ARRAY_FIRST))[i]);
 }
 
 static void *resolve_manager(uint8_t *base) {
@@ -67,6 +101,7 @@ static void activate_run(uint64_t *r, int param) {
     ((void (*)(void *, void *, const void *))(base + K_MODCONTENTMANAGER_SET_ACTIVE_CONTENTS))(s_manager, mods, NULL);
     s_activated = 1;
     LOG("[mod casual-mode] activated %d mod(s)", count);
+    log_manager_state();
 }
 
 static void on_mod_infos_pre(uint64_t *r, int p) {
