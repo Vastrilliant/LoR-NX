@@ -1,0 +1,35 @@
+{
+  "id": "game-speed-fps-fix",
+  "title": "Animation Speed FPS Fix (Library of Ruina)",
+  "description": "Port of Ghoulean's GameSpeedFPSFix (Workshop 3848900515). The clash state clock: RencounterStateTimer.Reset no longer discards the overshoot past a state's wait, and the next Start is seeded with it, so clash states (dice rolling, unit movement) last their wait times instead of wait plus a frame. The mod's other fixes (per-effect update timers and WaitForSeconds coroutine carries) follow the same per-site pattern.",
+  "launcher": {
+    "env": "DM_MOD_GAMESPEEDFPSFIX",
+    "category": "Quality of Life",
+    "label": "Animation Speed FPS Fix",
+    "order": 130,
+    "note": "Animations run at a constant speed regardless of FPS. Mod by [Ghoulean’s Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3848900515)"
+  },
+  "game": "Library of Ruina 1.0.3",
+  "gates": [
+    "timer_reset",
+    "timer_start"
+  ],
+  "host": "host.c",
+  "obs": {
+    "_comment": "main build ID (first 16 bytes of the module ID, 32 hex digits) -> rows {gate, offset, word, reason}; word = the 4 bytes at offset read as a little-endian u32.",
+    "aeea627ddbd1214764dfef5f965e94a2": [
+      {
+        "gate": "timer_reset",
+        "offset": "0x2a76520",
+        "word": "3900601f",
+        "reason": "RencounterStateTimer.Reset entry (strb wzr, [x0, #0x18]; x0 = the timer): the overshoot (_elapsedTime - _waitingTime) is kept before it is discarded"
+      },
+      {
+        "gate": "timer_start",
+        "offset": "0x2a7651c",
+        "word": "d65f03c0",
+        "reason": "RencounterStateTimer.Start terminal ret (x0 = the timer): the kept overshoot is ticked into the new state"
+      }
+    ]
+  }
+}
