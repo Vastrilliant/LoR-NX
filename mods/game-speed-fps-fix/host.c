@@ -13,6 +13,18 @@
 
 #define FN(rva, ret, ...) ((ret (*)(__VA_ARGS__))(s_main + (rva)))
 
+// Per-effect update timers (TimerCarry in the PC mod): `t += dt; if (t >= T) { t = 0; ... }` loses the overshoot
+// past T. A gate before the zero store reads t, the next gate writes t - T back. reg = the register holding the
+// object at both sites, field = the timer field, threshold = T (the sites here compare against a constant).
+typedef struct { int reg; uintptr_t field; float threshold; } timer_site_t;
+
+static const timer_site_t k_timer_sites[] = {
+    { 19, 0x58, 1.5f },  // FarAreaEffect_EGO_BigBird_Darkness.Update (Lamp): _elapsedParticle, a particle every 1.5 s
+};
+
+static float s_timer_carry;
+static int s_timer_has_carry;
+
 static uint8_t *s_main;
 static int s_pending;
 static float s_carry;
@@ -54,7 +66,32 @@ static void on_timer_start(uint64_t *r, int p) {
     if (carry > 0.0f) FN(K_TIMER_TICK, void, void *, float, const void *)((void *)r[0], carry, NULL);
 }
 
+static int timer_site(int p, const timer_site_t **out) {
+    if ((unsigned)p >= sizeof k_timer_sites / sizeof k_timer_sites[0]) return 0;
+    *out = &k_timer_sites[p];
+    return 1;
+}
+
+static void on_timer_before(uint64_t *r, int p) {
+    const timer_site_t *s;
+    if (!mod_enabled() || !timer_site(p, &s) || !r[s->reg]) return;
+    float over = *(const float *)((uintptr_t)r[s->reg] + s->field) - s->threshold;
+    if (over < 0.0f) over = 0.0f;
+    if (over > s->threshold) over = s->threshold;
+    s_timer_carry = over;
+    s_timer_has_carry = 1;
+}
+
+static void on_timer_after(uint64_t *r, int p) {
+    const timer_site_t *s;
+    if (!mod_enabled() || !s_timer_has_carry || !timer_site(p, &s)) return;
+    s_timer_has_carry = 0;
+    if (r[s->reg]) *(float *)((uintptr_t)r[s->reg] + s->field) = s_timer_carry;
+}
+
 __attribute__((constructor)) static void mod_game_speed_fps_fix_attach(void) {
     gate_obs_set(MODGATE_GAME_SPEED_FPS_FIX_TIMER_RESET, on_timer_reset);
     gate_obs_set(MODGATE_GAME_SPEED_FPS_FIX_TIMER_START, on_timer_start);
+    gate_obs_set(MODGATE_GAME_SPEED_FPS_FIX_TIMER_BEFORE, on_timer_before);
+    gate_obs_set(MODGATE_GAME_SPEED_FPS_FIX_TIMER_AFTER, on_timer_after);
 }

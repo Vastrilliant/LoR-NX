@@ -12,7 +12,9 @@
   "game": "Library of Ruina 1.0.3",
   "gates": [
     "timer_reset",
-    "timer_start"
+    "timer_start",
+    "timer_before",
+    "timer_after"
   ],
   "host": "host.c",
   "obs": {
@@ -29,6 +31,20 @@
         "offset": "0x2a7651c",
         "word": "d65f03c0",
         "reason": "RencounterStateTimer.Start terminal ret (x0 = the timer): the kept overshoot is ticked into the new state"
+      },
+      {
+        "gate": "timer_before",
+        "param": 0,
+        "offset": "0x2d2ff8c",
+        "word": "b9005a7f",
+        "reason": "FarAreaEffect_EGO_BigBird_Darkness.Update, the zero store of _elapsedParticle (str wzr, [x19, #0x58]; x19 = the effect): the overshoot past 1.5 s is read first"
+      },
+      {
+        "gate": "timer_after",
+        "param": 0,
+        "offset": "0x2d2ff90",
+        "word": "39017268",
+        "reason": "FarAreaEffect_EGO_BigBird_Darkness.Update, right after it (strb w8, [x19, #0x5c]): _elapsedParticle is set to the overshoot instead of 0"
       }
     ]
   }
