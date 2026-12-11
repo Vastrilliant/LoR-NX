@@ -15,6 +15,8 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_UNIT_GET_EMOTION_DETAIL 0x1EEFAA0u
 #define K_UNIT_RECOVER_HP 0x1EFB8D0u
 #define K_UNIT_RECOVER_BREAK_LIFE 0x1EF1DF0u
+#define K_UNIT_SET_HP 0x1EEFAC0u
+#define K_UNIT_GET_MAX_HP 0x1EEF9A0u
 #define K_BREAK_RECOVER_BREAK 0x1B2F810u
 #define K_SLOT_RECOVER_PLAY_POINT 0x1B2F010u
 #define K_ALLY_DRAW_CARDS 0x1EF1750u
@@ -614,6 +616,16 @@ static void on_head_regen(uint64_t *r, int p) {
     r[1] = (p & 1) ? 12 : 8;
 }
 
+// The Head's and Claw's wave start sets the owner's HP back to its maximum (the vanilla method's own tail call only
+// turns the stat numbers off): param 0 is the Head, 1 the Claw, x19 = the passive.
+static void on_head_wave(uint64_t *r, int p) {
+    (void)p;
+    if (!finnal_stage_active()) return;
+    void *owner = field((void *)r[19], F_PASSIVE_OWNER);
+    if (!owner) return;
+    FN(K_UNIT_SET_HP, void, void *, int, const void *)(owner, FN(K_UNIT_GET_MAX_HP, int, void *, const void *)(owner, NULL), NULL);
+}
+
 __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_MANAGER_CREATED, on_manager_created);
     gate_obs_set(MODGATE_FINNAL_BATTLE_WAVE_START, on_wave_start);
@@ -623,5 +635,6 @@ __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_RENCOUNTER_START, on_rencounter_start);
     gate_obs_set(MODGATE_FINNAL_BATTLE_XIAO_POWERNULL, on_xiao_powernull);
     gate_obs_set(MODGATE_FINNAL_BATTLE_HEAD_REGEN, on_head_regen);
+    gate_obs_set(MODGATE_FINNAL_BATTLE_HEAD_WAVE, on_head_wave);
     gate_obs_set(MODGATE_FINNAL_BATTLE_CRYING_CARDS, on_crying_cards);
 }
