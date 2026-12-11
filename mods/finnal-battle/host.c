@@ -21,6 +21,8 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_EMOTION_SET_LEVEL 0x1B40590u
 #define K_STAGE_ADD_NEW_UNIT 0x1CFDD40u
 #define K_PASSIVE_DESTROY 0x1E7A8A0u
+#define K_UNIT_VIEW_CHANGE_SKIN 0x235CF10u
+#define K_UNIT_LOSE_HP 0x1EFCC10u
 #define K_PASSIVE_ON_CREATED 0x1E803F0u
 #define K_PASSIVE_ON_UNIT_CREATED 0x1E7FB70u
 #define K_PASSIVE_ON_WAVE_START 0x1E7F950u
@@ -109,6 +111,7 @@ static const struct { const int *ids; int count; } k_phases[] = {
 
 static uint8_t *s_main;
 static void *s_mgr;
+static void *s_string_klass;
 static int s_phase, s_finished;
 
 static uint8_t *main_base(void) {
@@ -150,6 +153,18 @@ static int string_is(void *str, const char *want) {
     for (int i = 0; i < n; i++)
         if (chars[i] != (uint8_t)want[i]) return 0;
     return 1;
+}
+
+// A managed string of ASCII, from the class of an existing one (a game string held by the manager's name).
+static void *make_string(const char *ascii) {
+    if (!s_string_klass) return NULL;
+    size_t n = strlen(ascii);
+    void *str = FN(K_OBJECT_NEW, void *, const void *)(s_string_klass);
+    if (!str) return NULL;
+    *(int *)((uint8_t *)str + F_STRING_LENGTH) = (int)n;
+    uint16_t *chars = (uint16_t *)((uint8_t *)str + F_STRING_CHARS);
+    for (size_t i = 0; i < n; i++) chars[i] = (uint8_t)ascii[i];
+    return str;
 }
 
 static void *singleton_with(uintptr_t slot_rva, uintptr_t getter_rva) {
@@ -350,6 +365,12 @@ static void spawn_phase(void *bom, int phase) {
         FN(K_EMOTION_SET_LEVEL, void, void *, int, const void *)(emotion, phase + 1 < 5 ? phase + 1 : 5, NULL);
         FN(K_SLOT_RECOVER_PLAY_POINT, int, void *, int, const void *)(field(unit, F_UNIT_CARD_SLOT_DETAIL), 5, NULL);
         FN(K_ALLY_DRAW_CARDS, void, void *, int, const void *)(field(unit, F_UNIT_ALLY_CARD_DETAIL), 4, NULL);
+        if (id == 42101 || id == 42201) {
+            void *skin = make_string(id == 42101 ? "TheCryingChildren_Damaged_1" : "TheCryingChildren_Damaged_2");
+            void *view = field(unit, F_UNIT_VIEW);
+            if (skin && view) FN(K_UNIT_VIEW_CHANGE_SKIN, void, void *, void *, const void *)(view, skin, NULL);
+            FN(K_UNIT_LOSE_HP, void, void *, int, const void *)(unit, 60, NULL);
+        }
         spawned++;
         if (slot == STANDING_SLOTS && !benched) {
             benched = 1;
@@ -463,6 +484,7 @@ static void on_manager_created(uint64_t *r, int p) {
     if (!mod_enabled() || !main_base()) return;
     if (!string_is((void *)r[19], "UltimaAgain")) return;
     s_mgr = (void *)r[21];
+    s_string_klass = *(void **)r[19];
     s_phase = 0;
     s_finished = 0;
     LOG("[mod finnal-battle] stage manager %p created for UltimaAgain", s_mgr);
