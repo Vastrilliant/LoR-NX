@@ -242,20 +242,22 @@ static void pos_shuffle(int phase, int scatter) {
             }
             return;
         }
-        float x = 1.0f, y, incx = 24.0f / sqrtf((float)n), incy;
-        if (n == 2) { y = 0.0f; incy = 0.0f; }
-        else { y = 12.0f; incy = 24.0f / (sqrtf((float)n) - 1.0f); }
-        float half = incx / 2.0f;
-        int stepping = 0;
+        // Spread the whole wave over the field: a wide grid (more columns than rows), x over 1..24 and y over
+        // 12..-12, odd rows shifted half a cell to keep the hex rows from lining up.
+        int cols = (int)ceilf(sqrtf((float)n * 2.0f));
+        if (cols > n) cols = n;
+        int rows = (n + cols - 1) / cols;
         for (int i = 0; i < n; i++) {
-            int px = stepping ? (int)(x + half) : (int)x;
-            int py = (int)y;
+            int c = i % cols, rr = i / cols;
+            float x = cols > 1 ? 1.0f + (float)c * 23.0f / (float)(cols - 1) : 12.0f;
+            if ((rr & 1) && cols > 1) x += 11.5f / (float)(cols - 1);
+            int y = rows > 1 ? (int)lroundf(12.0f - (float)rr * 24.0f / (float)(rows - 1)) : 0;
+            int px = (int)lroundf(x);
+            if (px > 24) px = 24;
             void *f = field(units[i], F_UNIT_FORMATION);
-            if (f) change_formation_pos(f, px, py);
-            x += incx;
-            if (x >= 25.0f) { x = 1.0f; stepping = !stepping; y -= incy; }
+            if (f) change_formation_pos(f, px, y);
         }
-        LOG("[mod finnal-battle] PosShuffle grid: %d enemies", n);
+        LOG("[mod finnal-battle] PosShuffle grid: %d enemies (%dx%d)", n, cols, rows);
         return;
     }
 
