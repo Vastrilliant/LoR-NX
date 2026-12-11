@@ -143,6 +143,48 @@
         "offset": "0x2df1448",
         "word": "aa1303e0",
         "reason": "FarAreaEffect_Mirae.Update, right after it (mov x0, x19)"
+      },
+      {
+        "gate": "timer_before",
+        "param": 8,
+        "offset": "0x2e33000",
+        "word": "b900667f",
+        "reason": "FarAreaEffect_Pluto.Update, first phase: the zero store of _elapsed (str wzr, [x19, #0x64]) after fcmp against +0x58"
+      },
+      {
+        "gate": "timer_after",
+        "param": 8,
+        "offset": "0x2e33008",
+        "word": "52800021",
+        "reason": "FarAreaEffect_Pluto.Update, after the null check that follows the store (mov w1, #1; the cbz goes to the null throw)"
+      },
+      {
+        "gate": "timer_before",
+        "param": 9,
+        "offset": "0x2e3304c",
+        "word": "b900667f",
+        "reason": "FarAreaEffect_Pluto.Update, second phase: the zero store of _elapsed (str wzr, [x19, #0x64]) after fcmp against +0x5c"
+      },
+      {
+        "gate": "timer_after",
+        "param": 9,
+        "offset": "0x2e33054",
+        "word": "3900627f",
+        "reason": "FarAreaEffect_Pluto.Update, two instructions after the store (strb wzr, [x19, #0x18]; the adrp between is not a gate site)"
+      },
+      {
+        "gate": "timer_before",
+        "param": 10,
+        "offset": "0x2e332e4",
+        "word": "b900527f",
+        "reason": "FarAreaEffect_Pluto_2.Update: the zero store of _elapsed (str wzr, [x19, #0x50]) after fcmp against +0x48"
+      },
+      {
+        "gate": "timer_after",
+        "param": 10,
+        "offset": "0x2e332ec",
+        "word": "3900627f",
+        "reason": "FarAreaEffect_Pluto_2.Update, two instructions after the store (strb wzr, [x19, #0x18]; the adrp between is not a gate site)"
       }
     ]
   }

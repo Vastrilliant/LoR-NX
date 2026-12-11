@@ -27,6 +27,9 @@ static const timer_site_t k_timer_sites[] = {
     { 19, 0x100, 0, 1.0f },      // ShyLookTodayFinalMapManager.Update: _elapsedUpdateFace
     { 19, 0xd8, 0, 0.5f },       // ShyLookTodayMapManager.Update: _elapsedUpdateFace
     { 19, 0x68, 0x60, 0.0f },    // FarAreaEffect_Mirae.Update: _elapsed vs +0x60
+    { 19, 0x64, 0x58, 0.0f },    // FarAreaEffect_Pluto.Update, first phase: _elapsed vs +0x58
+    { 19, 0x64, 0x5c, 0.0f },    // FarAreaEffect_Pluto.Update, second phase: _elapsed vs +0x5c
+    { 19, 0x50, 0x48, 0.0f },    // FarAreaEffect_Pluto_2.Update: _elapsed vs +0x48
 };
 
 static float s_timer_carry;
