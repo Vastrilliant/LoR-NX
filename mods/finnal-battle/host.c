@@ -23,6 +23,9 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_PASSIVE_DESTROY 0x1E7A8A0u
 #define K_UNIT_VIEW_CHANGE_SKIN 0x235CF10u
 #define K_UNIT_LOSE_HP 0x1EFCC10u
+#define K_PASSIVE_CRYING_ADD_CARD 0x270D400u
+#define K_ALLY_EXHAUST_CARDS 0x1EFFE10u
+#define K_RANDOM_VALUE_FOR_PROB 0x1DB1A40u
 #define K_PASSIVE_ON_CREATED 0x1E803F0u
 #define K_PASSIVE_ON_UNIT_CREATED 0x1E7FB70u
 #define K_PASSIVE_ON_WAVE_START 0x1E7F950u
@@ -55,6 +58,8 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define F_UNIT_PASSIVE_DETAIL 0x128
 #define F_UNIT_DATA_UNIT 0x10
 #define F_PASSIVE_DETAIL_LIST 0x18
+#define F_PASSIVE_OWNER 0x20
+#define F_PASSIVE_DICE_ADDER 0x40
 #define F_KLASS_VTABLE 0xB0
 #define F_KLASS_VTABLE_SIZE 0x12A
 #define VTABLE_STRIDE 0x10
@@ -113,6 +118,9 @@ static uint8_t *s_main;
 static void *s_mgr;
 static void *s_string_klass;
 static int s_phase, s_finished;
+static void *s_unit_ids[MAX_UNITS];
+static int s_unit_id_values[MAX_UNITS];
+static int s_unit_id_count;
 
 static uint8_t *main_base(void) {
     if (!s_main)
@@ -179,6 +187,12 @@ static void *singleton(uintptr_t slot_rva) { return singleton_with(slot_rva, K_S
 static void *singleton_behavior(uintptr_t slot_rva) { return singleton_with(slot_rva, K_SINGLETONBEHAVIOR_GET_INSTANCE); }
 
 static void *objects(void) { return FN(K_BATTLEOBJMGR_GET_INSTANCE, void *, const void *)(NULL); }
+
+static int finnal_stage_active(void) {
+    if (!s_mgr) return 0;
+    void *stage = singleton(K_STAGECONTROLLER_INSTANCE_SLOT);
+    return stage && field(stage, F_STAGE_ENEMY_MANAGER) == s_mgr;
+}
 
 static void *unit_list(void *bom, int faction, int alive) {
     return alive ? FN(K_BATTLEOBJMGR_GET_ALIVE_LIST, void *, void *, int, const void *)(bom, faction, NULL)
@@ -266,6 +280,59 @@ static void replace_passives(void *unit) {
             }
 }
 
+// The spawned unit's id, for the gates that implement a passive's Finnal logic.
+static void remember_unit_id(void *unit, int id) {
+    if (s_unit_id_count < MAX_UNITS) {
+        s_unit_ids[s_unit_id_count] = unit;
+        s_unit_id_values[s_unit_id_count] = id;
+        s_unit_id_count++;
+    }
+}
+
+static int unit_id(void *unit) {
+    for (int i = 0; i < s_unit_id_count; i++)
+        if (s_unit_ids[i] == unit) return s_unit_id_values[i];
+    return 0;
+}
+
+// PassiveAbility_240028_Finnal.SetCards: the Crying Children's hand is replaced by the Finnal cards of their phase.
+static void add_card(void *passive, int id) {
+    FN(K_PASSIVE_CRYING_ADD_CARD, void, void *, int, const void *)(passive, id, NULL);
+}
+
+static void on_crying_cards(uint64_t *r, int p) {
+    (void)p;
+    if (!finnal_stage_active()) return;
+    void *passive = (void *)r[19];
+    void *unit = field(passive, F_PASSIVE_OWNER);
+    int id = unit_id(unit);
+    if (!id) return;
+    void *cards = field(unit, F_UNIT_ALLY_CARD_DETAIL);
+    if (!cards) return;
+    FN(K_ALLY_EXHAUST_CARDS, void, void *, const void *)(cards, NULL);
+    int pick = FN(K_RANDOM_VALUE_FOR_PROB, float, const void *)(NULL) < 0.5f ? 1 : 0;
+    if (id == 42001) {
+        *(int *)((uintptr_t)passive + F_PASSIVE_DICE_ADDER) = 2;
+        add_card(passive, 508003);
+        add_card(passive, 508004);
+        add_card(passive, pick ? 508003 : 508004);
+    } else if (id == 42101) {
+        *(int *)((uintptr_t)passive + F_PASSIVE_DICE_ADDER) = 3;
+        add_card(passive, 508002);
+        add_card(passive, 508003);
+        add_card(passive, 508004);
+        add_card(passive, 508005);
+    } else {
+        *(int *)((uintptr_t)passive + F_PASSIVE_DICE_ADDER) = 4;
+        add_card(passive, 508001);
+        add_card(passive, 508002);
+        add_card(passive, 508002);
+        add_card(passive, pick ? 508003 : 508004);
+        add_card(passive, 508005);
+    }
+    LOG("[mod finnal-battle] crying children %d: Finnal card set", id);
+}
+
 // Enemies past the fifth share index 0's FormationPosition, so each needs its own copy before PosShuffle can move it.
 static void clone_formation(void *unit) {
     void *src = field(unit, F_UNIT_FORMATION);
@@ -348,6 +415,7 @@ static void pos_shuffle(int phase, int scatter) {
 static void spawn_phase(void *bom, int phase) {
     void *stage = singleton(K_STAGECONTROLLER_INSTANCE_SLOT);
     if (!stage) { LOG("[RED] [mod finnal-battle] could not resolve StageController"); return; }
+    s_unit_id_count = 0;
     int pluto_off = setting("DM_MOD_FINNAL_PLUTOOFF", 0);
     int slot = 0, benched = 0, spawned = 0;
     for (int k = 0; k < k_phases[phase - 1].count; k++) {
@@ -380,6 +448,7 @@ static void spawn_phase(void *bom, int phase) {
         } else if (benched) *(int *)((uint8_t *)unit + F_UNIT_INDEX) = 0;
         else slot++;
         clone_formation(unit);
+        remember_unit_id(unit, id);
     }
     LOG("[mod finnal-battle] wave %d: %d of %d enemies added", phase, spawned, k_phases[phase - 1].count);
 }
@@ -529,12 +598,6 @@ static void on_rencounter_start(uint64_t *r, int p) {
     FN(K_RENCOUNTER_SET_NODELAY, void, void *, int, const void *)((void *)r[19], 1, NULL);
 }
 
-static int finnal_stage_active(void) {
-    if (!s_mgr) return 0;
-    void *stage = singleton(K_STAGECONTROLLER_INSTANCE_SLOT);
-    return stage && field(stage, F_STAGE_ENEMY_MANAGER) == s_mgr;
-}
-
 // Xiao's powernull (PassiveAbility_150238): the vanilla countdown already does the work, so the settings only replace
 // its numbers, as the Finnal passives do: at OnWaveStart's ret (param 0, x0 = the passive) the start, and right after
 // the post-powernull store (param 1, x19 = the passive) the cooldown. -1 means never.
@@ -560,4 +623,5 @@ __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_RENCOUNTER_START, on_rencounter_start);
     gate_obs_set(MODGATE_FINNAL_BATTLE_XIAO_POWERNULL, on_xiao_powernull);
     gate_obs_set(MODGATE_FINNAL_BATTLE_HEAD_REGEN, on_head_regen);
+    gate_obs_set(MODGATE_FINNAL_BATTLE_CRYING_CARDS, on_crying_cards);
 }

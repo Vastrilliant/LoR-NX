@@ -183,7 +183,8 @@
     "emotion_coin_slot",
     "rencounter_start",
     "xiao_powernull",
-    "head_regen"
+    "head_regen",
+    "crying_cards"
   ],
   "host": "host.c",
   "obs": {
@@ -273,6 +274,12 @@
         "offset": "0x29081a4",
         "word": "aa1f03e2",
         "reason": "PassiveAbility_180002.OnRoundStart, after mov w1, #6 (light): Hardmode Head >= 2 sets w1 to 12 before the tail call"
+      },
+      {
+        "gate": "crying_cards",
+        "offset": "0x270cf78",
+        "word": "b9404668",
+        "reason": "PassiveAbility_240028.OnRoundStart, right after its SetCards ran (x19 = the passive): the Finnal card set replaces the hand"
       }
     ]
   }
