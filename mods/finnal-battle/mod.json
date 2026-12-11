@@ -226,9 +226,9 @@
       },
       {
         "gate": "rencounter_start",
-        "offset": "0x2dc1138",
-        "word": "975741ca",
-        "reason": "RencounterManager.StartRencounter, right after it overwrites _bNoDelay (+0xf8) with IsTwistedArgaliaBattleEnd (x19 = the manager): Dice Speed Up sets it back to true while the Finnal stage runs, as the PC mod's postfix does"
+        "offset": "0x2dc1140",
+        "word": "f94002e1",
+        "reason": "RencounterManager.StartRencounter, just after it overwrites _bNoDelay (+0xf8) with IsTwistedArgaliaBattleEnd (x19 = the manager): Dice Speed Up sets it back to true while the Finnal stage runs, as the PC mod's postfix does"
       }
     ]
   }
