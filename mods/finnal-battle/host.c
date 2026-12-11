@@ -63,6 +63,11 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_GET_MAP_INFO 0x1D22080u
 #define K_CHANGE_SEPHIRAH_MAP 0x288F620u
 #define K_CHANGE_SPECIAL_MAP 0x288F120u
+#define K_CREATE_INSTANCE_ETSM 0x2113D80u
+#define K_CRYING_MAP_PROBE 0x243DAC0u
+#define K_TC_ON_WAVE_START 0x1DA4EF0u
+#define K_TC_ON_ROUND_START 0x1DA51A0u
+#define K_TC_ON_ROUND_END_LAST 0x1DA50E0u
 #define K_PASSIVE_ON_CREATED 0x1E803F0u
 #define K_PASSIVE_ON_UNIT_CREATED 0x1E7FB70u
 #define K_PASSIVE_ON_WAVE_START 0x1E7F950u
@@ -84,6 +89,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_BATTLE_CAM_SLOT 0x51CC2C8u
 #define K_BATTLE_MANAGER_UI_SLOT 0x51D93E8u
 #define K_BATTLE_SCENE_ROOT_SLOT 0x51D93E0u
+#define K_ASSEMBLY_INSTANCE_SLOT 0x51D9850u
 
 #define F_UNIT_UNIT_DATA 0x40
 #define F_UNIT_INDEX 0x48
@@ -123,6 +129,8 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define F_SCENE_MAP_LIST 0x18
 #define F_SCENE_CURRENT_MAP 0x20
 #define F_SCENE_MAP_FILTER 0x48
+#define F_ETSM_CURRENT_PHASE 0x10
+#define F_CRYING_MAP_STAGE_MANAGER 0x118
 
 #define FACTION_ENEMY 0
 #define FACTION_PLAYER 1
@@ -132,6 +140,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define STANDING_SLOTS 4
 #define SEPHIRAH_KETER 10
 #define DIRECTION_RIGHT 1
+#define TC_PHASE_ONE_UNIT 1
 
 #define FN(rva, ret, ...) ((ret (*)(__VA_ARGS__))(s_main + (rva)))
 
@@ -173,6 +182,7 @@ static int s_unit_id_count;
 static int s_remains[MAX_UNITS];  // the remaining floors' SephirahType (their models are not kept: only these are read)
 static int s_remains_count;
 static int s_current_floor, s_angela;
+static int s_crying_taken;
 
 static uint8_t *main_base(void) {
     if (!s_main)
@@ -373,6 +383,30 @@ static void *klass_clone_neutralized(void *klass, int slot, const void *base_ent
     return clone;
 }
 
+// The same clone with several slots redirected (the vtable is copied once).
+static void *klass_clone_slots(void *klass, const int *slots, const void **entries, int n) {
+    void *vt = *(void **)((uintptr_t)klass + F_KLASS_VTABLE);
+    int count = *(const uint16_t *)((uintptr_t)klass + F_KLASS_VTABLE_SIZE);
+    void *clone = calloc(1, KLASS_COPY_SIZE);
+    void *nvt = calloc((size_t)count, VTABLE_STRIDE);
+    if (!clone || !nvt) return NULL;
+    memcpy(clone, klass, KLASS_COPY_SIZE);
+    memcpy(nvt, vt, (size_t)count * VTABLE_STRIDE);
+    for (int i = 0; i < n; i++) memcpy((uint8_t *)nvt + VTABLE_STRIDE * (size_t)slots[i], entries[i], VTABLE_STRIDE);
+    *(void **)((uintptr_t)clone + F_KLASS_VTABLE) = nvt;
+    return clone;
+}
+
+// An object's vtable entry at a slot, whatever method it holds.
+static int vtable_entry_at(void *obj, int slot, void *out) {
+    void *klass = obj ? *(void **)obj : NULL;
+    void *vt = klass ? *(void **)((uintptr_t)klass + F_KLASS_VTABLE) : NULL;
+    int n = klass ? *(const uint16_t *)((uintptr_t)klass + F_KLASS_VTABLE_SIZE) : 0;
+    if (!vt || slot < 0 || slot >= n) return 0;
+    memcpy(out, (uint8_t *)vt + VTABLE_STRIDE * (size_t)slot, VTABLE_STRIDE);
+    return 1;
+}
+
 static void neutralize_passive(void *unit, uintptr_t probe, uintptr_t base, const char *id) {
     void *detail = field(unit, F_UNIT_PASSIVE_DETAIL);
     void *passives[MAX_UNITS];
@@ -397,6 +431,46 @@ static const struct { uintptr_t probe, base; const char *id; } k_passive_neutral
     { 0x2905D00, 0x1E8A940, "1300001" },
     { 0x29017E0, 0x1E8A940, "151139" },
 };
+
+// The Crying Children's map drives its own stage manager; the PC mod swaps in its pseudo manager (a TheCrying
+// subclass whose phase is the single-unit one and whose wave methods are empty). The Switch build cannot load that
+// subclass, so a vanilla TheCrying instance is made through AssemblyManager, those three methods are neutralized
+// against the base manager's vtable, and it takes the map's _stageManager field (which also keeps it alive).
+static void crying_takeover(void) {
+    if (s_crying_taken || !mod_enabled() || !main_base()) return;
+    void *scene = singleton_behavior(K_BATTLE_SCENE_ROOT_SLOT);
+    void *map = scene ? field(scene, F_SCENE_CURRENT_MAP) : NULL;
+    void *mklass = map ? *(void **)map : NULL;
+    if (!mklass || vtable_slot_of(mklass, K_CRYING_MAP_PROBE) < 0) return;
+    void *am = singleton(K_ASSEMBLY_INSTANCE_SLOT);
+    if (!am) return;
+    void *name = make_string("EnemyTeamStageManager_TheCrying");
+    void *mgr = name ? FN(K_CREATE_INSTANCE_ETSM, void *, void *, void *, const void *)(am, name, NULL) : NULL;
+    void *klass = mgr ? *(void **)mgr : NULL;
+    if (!klass || vtable_slot_of(klass, K_TC_ON_ROUND_START) < 0) {
+        LOG("[RED] [mod finnal-battle] could not make the Crying stage manager");
+        return;
+    }
+    const uintptr_t methods[] = { K_TC_ON_WAVE_START, K_TC_ON_ROUND_START, K_TC_ON_ROUND_END_LAST };
+    int slots[3];
+    const void *entries[3];
+    uint8_t storage[3][VTABLE_STRIDE];
+    for (int i = 0; i < 3; i++) {
+        slots[i] = vtable_slot_of(klass, methods[i]);
+        if (slots[i] < 0 || !vtable_entry_at(s_mgr, slots[i], storage[i])) {
+            LOG("[RED] [mod finnal-battle] no base Crying entry %d", i);
+            return;
+        }
+        entries[i] = storage[i];
+    }
+    void *clone = klass_clone_slots(klass, slots, entries, 3);
+    if (!clone) return;
+    *(void **)mgr = clone;
+    *(int *)((uintptr_t)mgr + F_ETSM_CURRENT_PHASE) = TC_PHASE_ONE_UNIT;
+    *(void **)((uintptr_t)map + F_CRYING_MAP_STAGE_MANAGER) = mgr;
+    s_crying_taken = 1;
+    LOG("[mod finnal-battle] Crying map manager taken over (phase %d)", TC_PHASE_ONE_UNIT);
+}
 
 static void remove_passive_by_probe(void *unit, uintptr_t probe, const char *name) {
     void *detail = field(unit, F_UNIT_PASSIVE_DETAIL);
@@ -853,6 +927,7 @@ static void round_end_run(uint64_t *r, int param) {
     void *bom = objects();
     if (!bom) return;
     check_floor();
+    if (s_phase == 5) crying_takeover();
     cleanup_layout(bom, s_phase);
     if (list_count(unit_list(bom, FACTION_ENEMY, 1)) > 0) return;
     s_phase++;
@@ -890,6 +965,7 @@ static void on_wave_start(uint64_t *r, int p) {
     s_finished = 0;
     s_angela = 0;
     s_last_phase = 0;
+    s_crying_taken = 0;
     floors_setup();
     LOG("[mod finnal-battle] battle start: ChildImmobilizeNerf=%d ScatterMode=%d PlutoOff=%d DiceSpeedUp=%d HeadMode=%d XiaoNullStart=%d XiaoNullCooldown=%d",
         setting("DM_MOD_FINNAL_CHILDNERF", 0), setting("DM_MOD_FINNAL_SCATTER", 0), setting("DM_MOD_FINNAL_PLUTOOFF", 0), setting("DM_MOD_FINNAL_DICESPEEDUP", 1),
@@ -1011,6 +1087,7 @@ static void phase_map_check(int phase) {
         FN(K_CHANGE_SEPHIRAH_MAP, void, void *, int, int, const void *)(scene, s_current_floor, 1, NULL);
     }
     if (phase == 10 || phase == 12 || phase == 13) *(int *)((uint8_t *)stage + F_STAGE_TYPE) = 1;  // StageType.Creature
+    if (phase == 5) crying_takeover();
     LOG("[mod finnal-battle] phase %d map %d", phase, map);
 }
 
