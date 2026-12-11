@@ -15,15 +15,22 @@
 
 // Per-effect update timers (TimerCarry in the PC mod): `t += dt; if (t >= T) { t = 0; ... }` loses the overshoot
 // past T. A gate before the zero store reads t, the next gate writes t - T back. reg = the register holding the
-// object at both sites, field = the timer field, threshold = T (the sites here compare against a constant).
-typedef struct { int reg; uintptr_t field; float threshold; } timer_site_t;
+// object at both sites, field = the timer field, threshold_field = where T lives when it is not a constant.
+typedef struct { int reg; uintptr_t field; uintptr_t threshold_field; float threshold; } timer_site_t;
 
 static const timer_site_t k_timer_sites[] = {
-    { 19, 0x58, 1.5f },  // FarAreaEffect_EGO_BigBird_Darkness.Update (Lamp): _elapsedParticle, a particle every 1.5 s
+    { 19, 0x58, 0, 1.5f },       // FarAreaEffect_EGO_BigBird_Darkness.Update (Lamp): _elapsedParticle
+    { 19, 0x5c, 0x58, 0.0f },    // FarAreaEffect_EGO_Freischutz_5thBullet.Update: _elapsed vs +0x58
+    { 19, 0x78, 0, 1.0f },       // FarAreaEffect_CryingChild_EyeLaser.Update: _elapsed
+    { 19, 0x124, 0x120, 0.0f },  // KeterFinalMapManager.Update: _elapsedChangeColor vs +0x120
+    { 19, 0xd8, 0, 1.0f },       // PorccubusMapManager.Update: _elapsedChangeDlgState
+    { 19, 0x100, 0, 1.0f },      // ShyLookTodayFinalMapManager.Update: _elapsedUpdateFace
+    { 19, 0xd8, 0, 0.5f },       // ShyLookTodayMapManager.Update: _elapsedUpdateFace
+    { 19, 0x68, 0x60, 0.0f },    // FarAreaEffect_Mirae.Update: _elapsed vs +0x60
 };
 
 static float s_timer_carry;
-static int s_timer_has_carry;
+static int s_timer_site = -1;
 
 static uint8_t *s_main;
 static int s_pending;
@@ -75,17 +82,18 @@ static int timer_site(int p, const timer_site_t **out) {
 static void on_timer_before(uint64_t *r, int p) {
     const timer_site_t *s;
     if (!mod_enabled() || !timer_site(p, &s) || !r[s->reg]) return;
-    float over = *(const float *)((uintptr_t)r[s->reg] + s->field) - s->threshold;
+    float threshold = s->threshold_field ? *(const float *)((uintptr_t)r[s->reg] + s->threshold_field) : s->threshold;
+    float over = *(const float *)((uintptr_t)r[s->reg] + s->field) - threshold;
     if (over < 0.0f) over = 0.0f;
-    if (over > s->threshold) over = s->threshold;
+    if (over > threshold) over = threshold;
     s_timer_carry = over;
-    s_timer_has_carry = 1;
+    s_timer_site = p;
 }
 
 static void on_timer_after(uint64_t *r, int p) {
     const timer_site_t *s;
-    if (!mod_enabled() || !s_timer_has_carry || !timer_site(p, &s)) return;
-    s_timer_has_carry = 0;
+    if (!mod_enabled() || s_timer_site != p || !timer_site(p, &s)) return;
+    s_timer_site = -1;
     if (r[s->reg]) *(float *)((uintptr_t)r[s->reg] + s->field) = s_timer_carry;
 }
 

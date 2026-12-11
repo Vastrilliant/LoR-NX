@@ -45,6 +45,104 @@
         "offset": "0x2d2ff90",
         "word": "39017268",
         "reason": "FarAreaEffect_EGO_BigBird_Darkness.Update, right after it (strb w8, [x19, #0x5c]): _elapsedParticle is set to the overshoot instead of 0"
+      },
+      {
+        "gate": "timer_before",
+        "param": 1,
+        "offset": "0x2d31648",
+        "word": "b9005e7f",
+        "reason": "FarAreaEffect_EGO_Freischutz_5thBullet.Update, the zero store of _elapsed (str wzr, [x19, #0x5c]) after fcmp against +0x58"
+      },
+      {
+        "gate": "timer_after",
+        "param": 1,
+        "offset": "0x2d3164c",
+        "word": "3900e268",
+        "reason": "FarAreaEffect_EGO_Freischutz_5thBullet.Update, right after it (strb w8, [x19, #0x38])"
+      },
+      {
+        "gate": "timer_before",
+        "param": 2,
+        "offset": "0x2d27640",
+        "word": "b9007a7f",
+        "reason": "FarAreaEffect_CryingChild_EyeLaser.Update, the zero store of _elapsed (str wzr, [x19, #0x78]) after fcmp against 1.0"
+      },
+      {
+        "gate": "timer_after",
+        "param": 2,
+        "offset": "0x2d27644",
+        "word": "fd401be8",
+        "reason": "FarAreaEffect_CryingChild_EyeLaser.Update, right after it (ldr d8, [sp, #0x30], also the branch target when the store did not run)"
+      },
+      {
+        "gate": "timer_before",
+        "param": 3,
+        "offset": "0x2cda8dc",
+        "word": "b901267f",
+        "reason": "KeterFinalMapManager.Update, the zero store of _elapsedChangeColor (str wzr, [x19, #0x124]) after fcmp against +0x120"
+      },
+      {
+        "gate": "timer_after",
+        "param": 3,
+        "offset": "0x2cda8e0",
+        "word": "aa1303e0",
+        "reason": "KeterFinalMapManager.Update, right after it (mov x0, x19)"
+      },
+      {
+        "gate": "timer_before",
+        "param": 4,
+        "offset": "0x2ea3fc0",
+        "word": "b900da7f",
+        "reason": "PorccubusMapManager.Update, the zero store of _elapsedChangeDlgState (str wzr, [x19, #0xd8]) after fcmp against 1.0"
+      },
+      {
+        "gate": "timer_after",
+        "param": 4,
+        "offset": "0x2ea3fc4",
+        "word": "f9400100",
+        "reason": "PorccubusMapManager.Update, right after it (ldr x0, [x8])"
+      },
+      {
+        "gate": "timer_before",
+        "param": 5,
+        "offset": "0x2910a00",
+        "word": "b901027f",
+        "reason": "ShyLookTodayFinalMapManager.Update, the zero store of _elapsedUpdateFace (str wzr, [x19, #0x100]) after fcmp against 1.0"
+      },
+      {
+        "gate": "timer_after",
+        "param": 5,
+        "offset": "0x2910a04",
+        "word": "aa1f03e2",
+        "reason": "ShyLookTodayFinalMapManager.Update, right after it (mov x2, xzr)"
+      },
+      {
+        "gate": "timer_before",
+        "param": 6,
+        "offset": "0x29113b0",
+        "word": "b900da7f",
+        "reason": "ShyLookTodayMapManager.Update, the zero store of _elapsedUpdateFace (str wzr, [x19, #0xd8]) after fcmp against 0.5"
+      },
+      {
+        "gate": "timer_after",
+        "param": 6,
+        "offset": "0x29113b4",
+        "word": "aa1f03e2",
+        "reason": "ShyLookTodayMapManager.Update, right after it (mov x2, xzr)"
+      },
+      {
+        "gate": "timer_before",
+        "param": 7,
+        "offset": "0x2df1444",
+        "word": "b9006a7f",
+        "reason": "FarAreaEffect_Mirae.Update, the zero store of _elapsed (str wzr, [x19, #0x68]) after fcmp against +0x60"
+      },
+      {
+        "gate": "timer_after",
+        "param": 7,
+        "offset": "0x2df1448",
+        "word": "aa1303e0",
+        "reason": "FarAreaEffect_Mirae.Update, right after it (mov x0, x19)"
       }
     ]
   }
