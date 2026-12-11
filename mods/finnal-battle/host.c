@@ -90,6 +90,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define F_KLASS_VTABLE 0xB0
 #define F_KLASS_VTABLE_SIZE 0x12A
 #define VTABLE_STRIDE 0x10
+#define KLASS_COPY_SIZE 0x200
 #define F_STAGE_ENEMY_MANAGER 0x50
 #define F_PASSIVE_PATTERN_COUNT 0x40
 #define F_LIST_ITEMS 0x10
@@ -296,10 +297,89 @@ static int passive_has_override(void *passive, uintptr_t rva) {
 }
 
 // PassiveReplacer's null replacements: those vanilla passives are destroyed. A non-null replacement would need the
-// Finnal class, which the Switch build cannot load, so the rest of the map is implemented as gates instead.
+// Finnal class, which the Switch build cannot load, so the rest of the map is implemented as gates or neutralizations.
 static const struct { uintptr_t probe; const char *id; } k_passive_removals[] = {
     { 0x290B5F0, "1410014" },  // PassiveAbility_1410014.OnRoundStart
     { 0x21A4990, "230013" },   // PassiveAbility_230013.OnRoundStart
+};
+
+// The neutralization framework: some Finnal passives replace a vanilla method with an empty one. The class of the
+// passive instance is cloned (other instances of the vanilla class keep their behaviour) and the overridden vtable
+// slot is pointed at the base class's entry, so the method runs as PassiveAbilityBase's. The clone is the copied class
+// struct (its parent chain is the original's parent, as the copy keeps it) with its own vtable copy; [obj] is the
+// class, [class+0xB0] the vtable, [class+0x12A] the slot count, 16 bytes a slot.
+static int vtable_slot_of(void *klass, uintptr_t rva) {
+    void *vt = *(void **)((uintptr_t)klass + F_KLASS_VTABLE);
+    int n = *(const uint16_t *)((uintptr_t)klass + F_KLASS_VTABLE_SIZE);
+    if (!vt) return -1;
+    void *code = (void *)(s_main + rva);
+    for (int i = 0; i < n; i++)
+        for (int w = 0; w < 2; w++)
+            if (*(void **)((uintptr_t)vt + VTABLE_STRIDE * (size_t)i + 8 * (size_t)w) == code) return i;
+    return -1;
+}
+
+static int vtable_base_entry(int slot, uintptr_t base_rva, void *out) {
+    void *code = (void *)(s_main + base_rva);
+    void *units[MAX_UNITS];
+    for (int faction = FACTION_ENEMY; faction <= FACTION_PLAYER; faction++) {
+        int nu = snapshot(unit_list(objects(), faction, 0), units, MAX_UNITS);
+        for (int u = 0; u < nu; u++) {
+            if (!units[u]) continue;
+            void *passives[MAX_UNITS];
+            int np = snapshot(field(field(units[u], F_UNIT_PASSIVE_DETAIL), F_PASSIVE_DETAIL_LIST), passives, MAX_UNITS);
+            for (int k = 0; k < np; k++) {
+                void *klass = passives[k] ? *(void **)passives[k] : NULL;
+                void *vt = klass ? *(void **)((uintptr_t)klass + F_KLASS_VTABLE) : NULL;
+                int n = klass ? *(const uint16_t *)((uintptr_t)klass + F_KLASS_VTABLE_SIZE) : 0;
+                if (!vt || slot >= n) continue;
+                uint8_t *e = (uint8_t *)vt + VTABLE_STRIDE * (size_t)slot;
+                if (*(void **)e == code || *(void **)(e + 8) == code) {
+                    memcpy(out, e, VTABLE_STRIDE);
+                    return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+static void *klass_clone_neutralized(void *klass, int slot, const void *base_entry) {
+    void *vt = *(void **)((uintptr_t)klass + F_KLASS_VTABLE);
+    int n = *(const uint16_t *)((uintptr_t)klass + F_KLASS_VTABLE_SIZE);
+    void *clone = calloc(1, KLASS_COPY_SIZE);
+    void *nvt = calloc((size_t)n, VTABLE_STRIDE);
+    if (!clone || !nvt) return NULL;
+    memcpy(clone, klass, KLASS_COPY_SIZE);
+    memcpy(nvt, vt, (size_t)n * VTABLE_STRIDE);
+    memcpy((uint8_t *)nvt + VTABLE_STRIDE * (size_t)slot, base_entry, VTABLE_STRIDE);
+    *(void **)((uintptr_t)clone + F_KLASS_VTABLE) = nvt;
+    return clone;
+}
+
+static void neutralize_passive(void *unit, uintptr_t probe, uintptr_t base, const char *id) {
+    void *detail = field(unit, F_UNIT_PASSIVE_DETAIL);
+    void *passives[MAX_UNITS];
+    int n = snapshot(field(detail, F_PASSIVE_DETAIL_LIST), passives, MAX_UNITS);
+    for (int k = 0; k < n; k++) {
+        void *klass = passives[k] ? *(void **)passives[k] : NULL;
+        int slot = klass ? vtable_slot_of(klass, probe) : -1;
+        if (slot < 0) continue;
+        uint8_t entry[VTABLE_STRIDE];
+        if (!vtable_base_entry(slot, base, entry)) { LOG("[RED] [mod finnal-battle] no base entry for passive %s", id); return; }
+        void *clone = klass_clone_neutralized(klass, slot, entry);
+        if (!clone) { LOG("[RED] [mod finnal-battle] could not clone passive %s", id); return; }
+        *(void **)passives[k] = clone;
+        LOG("[mod finnal-battle] neutralized passive %s (slot %d)", id, slot);
+        return;
+    }
+}
+
+static const struct { uintptr_t probe, base; const char *id; } k_passive_neutralize[] = {
+    { 0x28FA390, 0x1E8A940, "150037" },  // OnRoundStart
+    { 0x21A7450, 0x1E8A940, "230124" },
+    { 0x2905D00, 0x1E8A940, "1300001" },
+    { 0x29017E0, 0x1E8A940, "151139" },
 };
 
 static void remove_passive_by_probe(void *unit, uintptr_t probe, const char *name) {
@@ -599,6 +679,8 @@ static void spawn_phase(void *bom, int phase) {
         if (!unit) { LOG("[RED] [mod finnal-battle] no unit at index %d after adding enemy %d", slot, id); continue; }
         void *passives = field(unit, F_UNIT_PASSIVE_DETAIL);
         replace_passives(unit);
+        for (size_t j = 0; j < sizeof k_passive_neutralize / sizeof k_passive_neutralize[0]; j++)
+            neutralize_passive(unit, k_passive_neutralize[j].probe, k_passive_neutralize[j].base, k_passive_neutralize[j].id);
         FN(K_PASSIVE_ON_CREATED, void, void *, const void *)(passives, NULL);
         FN(K_PASSIVE_ON_UNIT_CREATED, void, void *, const void *)(passives, NULL);
         FN(K_PASSIVE_ON_WAVE_START, void, void *, const void *)(passives, NULL);
