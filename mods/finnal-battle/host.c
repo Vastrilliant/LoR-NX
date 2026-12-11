@@ -20,6 +20,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_ALLY_DRAW_CARDS 0x1EF1750u
 #define K_EMOTION_SET_LEVEL 0x1B40590u
 #define K_STAGE_ADD_NEW_UNIT 0x1CFDD40u
+#define K_PASSIVE_DESTROY 0x1E7A8A0u
 #define K_PASSIVE_ON_CREATED 0x1E803F0u
 #define K_PASSIVE_ON_UNIT_CREATED 0x1E7FB70u
 #define K_PASSIVE_ON_WAVE_START 0x1E7F950u
@@ -51,6 +52,10 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define F_UNIT_ALLY_CARD_DETAIL 0x110
 #define F_UNIT_PASSIVE_DETAIL 0x128
 #define F_UNIT_DATA_UNIT 0x10
+#define F_PASSIVE_DETAIL_LIST 0x18
+#define F_KLASS_VTABLE 0xB0
+#define F_KLASS_VTABLE_SIZE 0x12A
+#define VTABLE_STRIDE 0x10
 #define F_STAGE_ENEMY_MANAGER 0x50
 #define F_PASSIVE_PATTERN_COUNT 0x40
 #define F_LIST_ITEMS 0x10
@@ -210,6 +215,42 @@ static int enemy_height(int id) {
     return -1;
 }
 
+// A passive's class is recognized by one of its overridden methods in the vtable: [obj] is the class, [class+0xB0]
+// its vtable, [class+0x12A] the slot count. A 16-byte slot holds the method info and the code pointer, in an order
+// that differs between the vtable and the interface tables, so both words are matched against the code address.
+static int passive_has_override(void *passive, uintptr_t rva) {
+    void *klass = passive ? *(void **)passive : NULL;
+    if (!klass) return 0;
+    void *vt = *(void **)((uintptr_t)klass + F_KLASS_VTABLE);
+    int n = *(const uint16_t *)((uintptr_t)klass + F_KLASS_VTABLE_SIZE);
+    if (!vt) return 0;
+    void *code = (void *)(s_main + rva);
+    for (int i = 0; i < n; i++)
+        for (int w = 0; w < 2; w++)
+            if (*(void **)((uintptr_t)vt + VTABLE_STRIDE * (size_t)i + 8 * (size_t)w) == code) return 1;
+    return 0;
+}
+
+// PassiveReplacer's null replacements: those vanilla passives are destroyed. A non-null replacement would need the
+// Finnal class, which the Switch build cannot load, so the rest of the map is implemented as gates instead.
+static const struct { uintptr_t probe; const char *id; } k_passive_removals[] = {
+    { 0x290B5F0, "1410014" },  // PassiveAbility_1410014.OnRoundStart
+    { 0x21A4990, "230013" },   // PassiveAbility_230013.OnRoundStart
+};
+
+static void replace_passives(void *unit) {
+    void *detail = field(unit, F_UNIT_PASSIVE_DETAIL);
+    void *passives[MAX_UNITS];
+    int n = snapshot(field(detail, F_PASSIVE_DETAIL_LIST), passives, MAX_UNITS);
+    for (int k = 0; k < n; k++)
+        for (size_t j = 0; j < sizeof k_passive_removals / sizeof k_passive_removals[0]; j++)
+            if (passive_has_override(passives[k], k_passive_removals[j].probe)) {
+                LOG("[mod finnal-battle] removing passive %s", k_passive_removals[j].id);
+                FN(K_PASSIVE_DESTROY, void, void *, void *, const void *)(detail, passives[k], NULL);
+                break;
+            }
+}
+
 // Enemies past the fifth share index 0's FormationPosition, so each needs its own copy before PosShuffle can move it.
 static void clone_formation(void *unit) {
     void *src = field(unit, F_UNIT_FORMATION);
@@ -300,6 +341,7 @@ static void spawn_phase(void *bom, int phase) {
         void *unit = FN(K_BATTLEOBJMGR_GET_UNIT_WITH_INDEX, void *, void *, int, int, const void *)(bom, FACTION_ENEMY, slot, NULL);
         if (!unit) { LOG("[RED] [mod finnal-battle] no unit at index %d after adding enemy %d", slot, id); continue; }
         void *passives = field(unit, F_UNIT_PASSIVE_DETAIL);
+        replace_passives(unit);
         FN(K_PASSIVE_ON_CREATED, void, void *, const void *)(passives, NULL);
         FN(K_PASSIVE_ON_UNIT_CREATED, void, void *, const void *)(passives, NULL);
         FN(K_PASSIVE_ON_WAVE_START, void, void *, const void *)(passives, NULL);
