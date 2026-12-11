@@ -10,6 +10,13 @@ def _b(at, to): return 0x14000000 | ((to - at) >> 2 & 0x3ffffff)
 _on_play_end, _goto, _cave = 0x210f5c0, 0x21100e0, 0x353dcf0  # EntryScene.OnPlayEnd, .GotoTitleOrSelectLanguge, LoadingManager.TestStart (a test entry: no direct caller, no call in a boot; not OnCompleteInitializePlatform_xboxlive, which despite its name runs at startup here)
 _guard = _cave + 13 * 4
 
+# BattleUnitTargetArrowManagerUI.ShowTargetLines draws one arrow per die and per switchable sub-target, taking each from fixed pools that Awake builds for five units
+# (25 ally, 25 enemy, 30 parrying). A stage with more units runs off a pool and List.get_Item throws ArgumentOutOfRangeException, which aborts the arrow update; the PC mod
+# swallows it with a Harmony finalizer. The index is clamped to the pool size at the three get_Item sites (the pools are never empty) instead, in the padding after the last
+# function before rodata.
+_arrow_clamp, _arrow_get_item = 0x35640c0, 0x311ee20  # zero padding; System.Collections.Generic.List<object>.get_Item
+_arrow_sites = (0x2354b50, 0x2354ccc, 0x2354e04)  # the pool's get_Item after InitParryingSwitch, InitSwitch, and InitSwitch of a sub-target
+
 CUTS = {
     # 1.03 (v262144) main: the menu scene loads whichever of two events comes first (GitHub issue #739).
     # EntryScene.Update calls OnPlayEnd once SplashScreen.isFinished, which makes _option (+0x20, read by LoadOptionData) and _latestData. A coroutine calls GotoTitleOrSelectLanguge when
@@ -40,6 +47,16 @@ CUTS = {
             0xa9bd7bfd,  # stp x29, x30, [sp, #-0x30]! OnPlayEnd's first instruction
             _b(_cave + 17 * 4, _on_play_end + 4),
         ), 'the check and the guard, over LoadingManager.TestStart'),
+        (_arrow_clamp, '00' * 20, _le(
+            0xb9401809,  # ldr w9, [x0, #0x18] the pool's size
+            0x51000529,  # sub w9, w9, #1
+            0x6b09003f,  # cmp w1, w9
+            0x1a893021,  # csel w1, w1, w9, lo
+            _b(_arrow_clamp + 16, _arrow_get_item),
+        ), 'ShowTargetLines: the arrow index clamped to the pool size before get_Item'),
+        (_arrow_sites[0], _le(_bl(_arrow_sites[0], _arrow_get_item)), _le(_bl(_arrow_sites[0], _arrow_clamp)), 'ShowTargetLines: the parrying pool get_Item goes through the clamped index'),
+        (_arrow_sites[1], _le(_bl(_arrow_sites[1], _arrow_get_item)), _le(_bl(_arrow_sites[1], _arrow_clamp)), 'ShowTargetLines: the arrow pool get_Item goes through the clamped index'),
+        (_arrow_sites[2], _le(_bl(_arrow_sites[2], _arrow_get_item)), _le(_bl(_arrow_sites[2], _arrow_clamp)), 'ShowTargetLines: the sub-target pool get_Item goes through the clamped index'),
     ],
 }
 
@@ -47,4 +64,6 @@ CUTS = {
 BINDING = [
     {'what': 'EntryScene splash and load order', 'now': 'build', 'goal': 'build', 'purpose': 'race',
      'why': "the game's own race between its splash and its Addressables load; its fields and methods are this build's, and no engine or SDK behaviour is wrong"},
+    {'what': 'Target arrow pool overflow', 'now': 'build', 'goal': 'build', 'purpose': 'runtime',
+     'why': "ShowTargetLines trusts its fixed arrow pools to fit every target line; the clamp is the pool's own list bound, and no engine or SDK behaviour is wrong"},
 ]
