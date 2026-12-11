@@ -51,6 +51,14 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_LIBRARY_GET_INSTANCE 0x28926E0u
 #define K_LIBRARY_GET_OPENED 0x289C7C0u
 #define K_LIBFLOOR_GET_UNITDATA 0x289A9A0u
+#define K_UNITDATA_CTOR 0x1D1DBF0u
+#define K_UNITBATTLEDATA_CTOR 0x1D1DE40u
+#define K_UNITBATTLEDATA_INIT 0x1D1E090u
+#define K_UNIT_SET_UNITDATA 0x1EF1210u
+#define K_UNIT_ON_CREATED 0x1EF1C80u
+#define K_CREATE_DEFAULT_UNIT 0x28849D0u
+#define K_BATTLEOBJMGR_REGISTER 0x2884FF0u
+#define K_GET_FORMATION_POSITION 0x1D1E580u
 #define K_PASSIVE_ON_CREATED 0x1E803F0u
 #define K_PASSIVE_ON_UNIT_CREATED 0x1E7FB70u
 #define K_PASSIVE_ON_WAVE_START 0x1E7F950u
@@ -75,6 +83,9 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 
 #define F_UNIT_UNIT_DATA 0x40
 #define F_UNIT_INDEX 0x48
+#define F_UNIT_GRADE 0x18
+#define F_UNITDATA_GRADE 0x3C
+#define F_MAP_SIZE 0x1C
 #define F_UNIT_VIEW 0x50
 #define F_UNIT_FORMATION 0x98
 #define F_UNIT_MOVE_DETAIL 0xA8
@@ -470,6 +481,23 @@ static void floors_setup(void) {
     LOG("[mod finnal-battle] floors: current %d, %d remaining", s_current_floor, s_remains_count);
 }
 
+// EnemyTeamStageManager_UltimaAgain.MapChangeStart: the map-change filter effect.
+static void map_change_start(void) {
+    void *scene = singleton_behavior(K_BATTLE_SCENE_ROOT_SLOT);
+    void *filter = scene ? field(scene, F_SCENE_MAP_FILTER) : NULL;
+    if (filter) FN(K_MAP_FILTER_START_EFFECT, void, void *, int, int, const void *)(filter, DIRECTION_RIGHT, 1, NULL);
+}
+
+// Whether the current map is one of the active floor maps (BattleSceneRoot.mapList.Contains(currentMapObject)).
+static int floor_map_active(void) {
+    void *scene = singleton_behavior(K_BATTLE_SCENE_ROOT_SLOT);
+    if (!scene) return 0;
+    void *maps = field(scene, F_SCENE_MAP_LIST), *cur = field(scene, F_SCENE_CURRENT_MAP);
+    int n = list_count(maps);
+    for (int i = 0; i < n; i++) if (list_get(maps, i) == cur) return 1;
+    return 0;
+}
+
 // EnemyTeamStageManager_UltimaAgain.MapChange: bring the new floor's map in, or hide it again when the floor was not on screen.
 static void map_change(int active) {
     void *scene = singleton_behavior(K_BATTLE_SCENE_ROOT_SLOT);
@@ -495,14 +523,55 @@ static void map_change(int active) {
     }
 }
 
+// CheckFloorFinnal's Angela branch: with the last floor left, the Keter floor's own unit (Angela) joins, from the
+// StageModel's librarian data. Its ego cards are not handled yet.
+static void angela_spawn(void *bom) {
+    s_angela = 1;
+    map_change_start();
+    void *stage = singleton(K_STAGECONTROLLER_INSTANCE_SLOT);
+    if (!stage) return;
+    FN(K_STAGE_SET_CUR_SEPHIRAH, void, void *, int, const void *)(stage, SEPHIRAH_KETER, NULL);
+    void *cur = FN(K_STAGE_GET_CUR_FLOOR, void *, void *, const void *)(stage, NULL);
+    void *any = list_get(unit_list(bom, FACTION_PLAYER, 0), 0);
+    void *bdata_klass = any ? *(void **)field(any, F_UNIT_UNIT_DATA) : NULL;
+    void *data_klass = bdata_klass ? *(void **)field(field(any, F_UNIT_UNIT_DATA), F_UNIT_DATA_UNIT) : NULL;
+    if (!cur || !bdata_klass || !data_klass) { LOG("[RED] [mod finnal-battle] could not build the Angela unit"); return; }
+    void *data = FN(K_OBJECT_NEW, void *, const void *)(data_klass);
+    FN(K_UNITDATA_CTOR, void, void *, int, int, int, const void *)(data, 9100501, SEPHIRAH_KETER, 1, NULL);
+    void *unit = FN(K_CREATE_DEFAULT_UNIT, void *, int, const void *)(FACTION_PLAYER, NULL);
+    if (!unit) return;
+    *(int *)((uint8_t *)unit + F_UNIT_INDEX) = 0;
+    *(int *)((uint8_t *)unit + F_UNIT_GRADE) = *(const int *)((uint8_t *)data + F_UNITDATA_GRADE);
+    field_set(unit, F_UNIT_FORMATION, FN(K_GET_FORMATION_POSITION, void *, void *, int, const void *)(cur, 0, NULL));
+    void *bdata = FN(K_OBJECT_NEW, void *, const void *)(bdata_klass);
+    FN(K_UNITBATTLEDATA_CTOR, void, void *, void *, void *, const void *)(bdata, FN(K_STAGE_GET_STAGE_MODEL, void *, void *, const void *)(stage, NULL), data, NULL);
+    FN(K_UNITBATTLEDATA_INIT, void, void *, const void *)(bdata, NULL);
+    FN(K_UNIT_SET_UNITDATA, void, void *, void *, const void *)(unit, bdata, NULL);
+    FN(K_UNIT_ON_CREATED, void, void *, const void *)(unit, NULL);
+    FN(K_BATTLEOBJMGR_REGISTER, void, void *, void *, const void *)(bom, unit, NULL);
+    void *passives = field(unit, F_UNIT_PASSIVE_DETAIL);
+    FN(K_PASSIVE_ON_UNIT_CREATED, void, void *, const void *)(passives, NULL);
+    FN(K_PASSIVE_ON_WAVE_START, void, void *, const void *)(passives, NULL);
+    void *emotion = FN(K_UNIT_GET_EMOTION_DETAIL, void *, void *, const void *)(unit, NULL);
+    FN(K_EMOTION_SET_LEVEL, void, void *, int, const void *)(emotion, 5, NULL);
+    FN(K_SLOT_RECOVER_PLAY_POINT, int, void *, int, const void *)(field(unit, F_UNIT_CARD_SLOT_DETAIL), 5, NULL);
+    FN(K_ALLY_DRAW_CARDS, void, void *, int, const void *)(field(unit, F_UNIT_ALLY_CARD_DETAIL), 4, NULL);
+    set_portrait(singleton_behavior(K_UI_CHARACTER_RENDERER_SLOT), unit, 0);
+    void *view = field(unit, F_UNIT_VIEW);
+    void *scene = singleton_behavior(K_BATTLE_SCENE_ROOT_SLOT);
+    void *map = scene ? field(scene, F_SCENE_CURRENT_MAP) : NULL;
+    if (view) FN(K_UNIT_VIEW_CHANGE_SCALE, void, void *, int, const void *)(view, map ? *(const int *)((uintptr_t)map + F_MAP_SIZE) : MAP_SIZE_L, NULL);
+    map_change(floor_map_active());
+    FN(K_BATTLEOBJMGR_INIT_UI, void, void *, const void *)(bom, NULL);
+    LOG("[mod finnal-battle] Angela unit in");
+}
+
 // EnemyTeamStageManager_UltimaAgain.CheckFloorFinnal: when no librarian is left, hand the battle to the next floor.
 static void check_floor(void) {
     void *bom = objects();
     if (!bom || list_count(unit_list(bom, FACTION_PLAYER, 1)) > 0) return;
-    if (s_remains_count <= 1 && !s_angela) {
-        // The original makes the Angela unit here; until that is ported, keep the units so the game's own defeat handling runs.
-        static int warned;
-        if (!warned) { warned = 1; LOG("[RED] [mod finnal-battle] the last floor (Angela) is not ported"); }
+    if (s_remains_count <= 1) {
+        if (!s_angela) angela_spawn(bom);
         return;
     }
     void *players[MAX_UNITS];
@@ -510,17 +579,10 @@ static void check_floor(void) {
     for (int i = 0; i < np; i++)
         if (players[i]) FN(K_BATTLEOBJMGR_UNREGISTER, void, void *, void *, const void *)(bom, players[i], NULL);
     LOG("[mod finnal-battle] floor transition: %d librarians down, %d floors left", np, s_remains_count);
-    void *scene = singleton_behavior(K_BATTLE_SCENE_ROOT_SLOT);
-    int map_active = 0;
-    if (scene) {
-        void *maps = field(scene, F_SCENE_MAP_LIST), *cur_map = field(scene, F_SCENE_CURRENT_MAP);
-        int n = list_count(maps);
-        for (int i = 0; i < n && !map_active; i++) map_active = list_get(maps, i) == cur_map;
-    }
+    int map_active = floor_map_active();
     void *stage = singleton(K_STAGECONTROLLER_INSTANCE_SLOT);
     if (!stage) return;
-    void *filter = scene ? field(scene, F_SCENE_MAP_FILTER) : NULL;
-    if (filter) FN(K_MAP_FILTER_START_EFFECT, void, void *, int, int, const void *)(filter, DIRECTION_RIGHT, 1, NULL);
+    map_change_start();
     FN(K_STAGE_SET_CUR_SEPHIRAH, void, void *, int, const void *)(stage, s_remains[0], NULL);
     void *cur = FN(K_STAGE_GET_CUR_FLOOR, void *, void *, const void *)(stage, NULL);
     void *stage_model = FN(K_STAGE_GET_STAGE_MODEL, void *, void *, const void *)(stage, NULL);
@@ -821,6 +883,7 @@ static void on_wave_start(uint64_t *r, int p) {
     if (!s_mgr || (void *)r[0] != s_mgr) return;
     s_phase = 0;
     s_finished = 0;
+    s_angela = 0;
     floors_setup();
     LOG("[mod finnal-battle] battle start: ChildImmobilizeNerf=%d ScatterMode=%d PlutoOff=%d DiceSpeedUp=%d HeadMode=%d XiaoNullStart=%d XiaoNullCooldown=%d",
         setting("DM_MOD_FINNAL_CHILDNERF", 0), setting("DM_MOD_FINNAL_SCATTER", 0), setting("DM_MOD_FINNAL_PLUTOOFF", 0), setting("DM_MOD_FINNAL_DICESPEEDUP", 1),
