@@ -154,7 +154,7 @@ static int s_phase, s_finished;
 static void *s_unit_ids[MAX_UNITS];
 static int s_unit_id_values[MAX_UNITS];
 static int s_unit_id_count;
-static void *s_remains[MAX_UNITS];
+static int s_remains[MAX_UNITS];  // the remaining floors' SephirahType (their models are not kept: only these are read)
 static int s_remains_count;
 static int s_current_floor, s_angela;
 
@@ -458,11 +458,11 @@ static void floors_setup(void) {
         FN(K_LIB_FLOOR_CTOR, void, void *, const void *)(m, NULL);
         FN(K_LIB_FLOOR_INIT, void, void *, void *, void *, int, const void *)(m, stage_model, lf, 0, NULL);
         int seph = FN(K_LIB_FLOOR_SEPHIRAH, int, void *, const void *)(m, NULL);
-        if (seph != s_current_floor || s_current_floor == SEPHIRAH_KETER) s_remains[s_remains_count++] = m;
+        if (seph != s_current_floor || s_current_floor == SEPHIRAH_KETER) s_remains[s_remains_count++] = seph;
         else LOG("[mod finnal-battle] floor list skipping over %d", seph);
     }
     if (s_current_floor != SEPHIRAH_KETER && s_remains_count > 0) {
-        void *last = s_remains[s_remains_count - 1];
+        int last = s_remains[s_remains_count - 1];
         for (int i = s_remains_count; i > 0; i--) s_remains[i] = s_remains[i - 1];
         s_remains[0] = last;
         s_remains_count++;
@@ -474,7 +474,7 @@ static void floors_setup(void) {
 static void map_change(int active) {
     void *scene = singleton_behavior(K_BATTLE_SCENE_ROOT_SLOT);
     if (!scene) return;
-    s_current_floor = s_angela ? SEPHIRAH_KETER : FN(K_LIB_FLOOR_SEPHIRAH, int, void *, const void *)(s_remains[0], NULL);
+    s_current_floor = s_angela ? SEPHIRAH_KETER : s_remains[0];
     void *maps = field(scene, F_SCENE_MAP_LIST);
     int n = list_count(maps);
     for (int i = 0; i < n; i++) {
@@ -521,7 +521,7 @@ static void check_floor(void) {
     if (!stage) return;
     void *filter = scene ? field(scene, F_SCENE_MAP_FILTER) : NULL;
     if (filter) FN(K_MAP_FILTER_START_EFFECT, void, void *, int, int, const void *)(filter, DIRECTION_RIGHT, 1, NULL);
-    FN(K_STAGE_SET_CUR_SEPHIRAH, void, void *, int, const void *)(stage, FN(K_LIB_FLOOR_SEPHIRAH, int, void *, const void *)(s_remains[0], NULL), NULL);
+    FN(K_STAGE_SET_CUR_SEPHIRAH, void, void *, int, const void *)(stage, s_remains[0], NULL);
     void *cur = FN(K_STAGE_GET_CUR_FLOOR, void *, void *, const void *)(stage, NULL);
     void *stage_model = FN(K_STAGE_GET_STAGE_MODEL, void *, void *, const void *)(stage, NULL);
     void *old = FN(K_STAGE_MODEL_GET_FLOOR, void *, void *, int, const void *)(stage_model, s_current_floor, NULL);
