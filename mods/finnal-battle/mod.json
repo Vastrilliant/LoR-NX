@@ -181,7 +181,8 @@
     "round_end_last",
     "is_stage_finishable",
     "emotion_coin_slot",
-    "rencounter_start"
+    "rencounter_start",
+    "xiao_powernull"
   ],
   "host": "host.c",
   "obs": {
@@ -229,6 +230,20 @@
         "offset": "0x2dc1140",
         "word": "f94002e1",
         "reason": "RencounterManager.StartRencounter, just after it overwrites _bNoDelay (+0xf8) with IsTwistedArgaliaBattleEnd (x19 = the manager): Dice Speed Up sets it back to true while the Finnal stage runs, as the PC mod's postfix does"
+      },
+      {
+        "gate": "xiao_powernull",
+        "param": 0,
+        "offset": "0x28fbf38",
+        "word": "d65f03c0",
+        "reason": "PassiveAbility_150238.OnWaveStart terminal ret (x0 = the passive): the Xiao Powernull Start setting sets _patternCount (+0x40)"
+      },
+      {
+        "gate": "xiao_powernull",
+        "param": 1,
+        "offset": "0x28fc09c",
+        "word": "f9401268",
+        "reason": "PassiveAbility_150238.OnRoundStart after it stores the next countdown following a powernull (x19 = the passive): the Xiao Powernull Cooldown setting replaces _patternCount (+0x40)"
       }
     ]
   }

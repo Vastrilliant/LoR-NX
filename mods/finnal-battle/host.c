@@ -52,6 +52,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define F_UNIT_PASSIVE_DETAIL 0x128
 #define F_UNIT_DATA_UNIT 0x10
 #define F_STAGE_ENEMY_MANAGER 0x50
+#define F_PASSIVE_PATTERN_COUNT 0x40
 #define F_LIST_ITEMS 0x10
 #define F_LIST_SIZE 0x18
 #define F_ARRAY_DATA 0x20
@@ -461,6 +462,21 @@ static void on_rencounter_start(uint64_t *r, int p) {
     FN(K_RENCOUNTER_SET_NODELAY, void, void *, int, const void *)((void *)r[19], 1, NULL);
 }
 
+static int finnal_stage_active(void) {
+    if (!s_mgr) return 0;
+    void *stage = singleton(K_STAGECONTROLLER_INSTANCE_SLOT);
+    return stage && field(stage, F_STAGE_ENEMY_MANAGER) == s_mgr;
+}
+
+// Xiao's powernull (PassiveAbility_150238): the vanilla countdown already does the work, so the settings only replace
+// its numbers, as the Finnal passives do: at OnWaveStart's ret (param 0, x0 = the passive) the start, and right after
+// the post-powernull store (param 1, x19 = the passive) the cooldown. -1 means never.
+static void on_xiao_powernull(uint64_t *r, int p) {
+    if (!finnal_stage_active()) return;
+    int n = p == 0 ? setting("DM_MOD_FINNAL_XIAONULLSTART", 0) : setting("DM_MOD_FINNAL_XIAONULLCOOLDOWN", 1);
+    *(int *)((uintptr_t)(p == 0 ? r[0] : r[19]) + F_PASSIVE_PATTERN_COUNT) = n < 0 ? 0x7FFFFFFF : n + 1;
+}
+
 __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_MANAGER_CREATED, on_manager_created);
     gate_obs_set(MODGATE_FINNAL_BATTLE_WAVE_START, on_wave_start);
@@ -468,4 +484,5 @@ __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_IS_STAGE_FINISHABLE, on_is_stage_finishable);
     gate_obs_set(MODGATE_FINNAL_BATTLE_EMOTION_COIN_SLOT, on_emotion_coin_slot);
     gate_obs_set(MODGATE_FINNAL_BATTLE_RENCOUNTER_START, on_rencounter_start);
+    gate_obs_set(MODGATE_FINNAL_BATTLE_XIAO_POWERNULL, on_xiao_powernull);
 }
