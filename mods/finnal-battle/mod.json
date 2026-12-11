@@ -182,7 +182,8 @@
     "is_stage_finishable",
     "emotion_coin_slot",
     "rencounter_start",
-    "xiao_powernull"
+    "xiao_powernull",
+    "head_regen"
   ],
   "host": "host.c",
   "obs": {
@@ -244,6 +245,34 @@
         "offset": "0x28fc09c",
         "word": "f9401268",
         "reason": "PassiveAbility_150238.OnRoundStart after it stores the next countdown following a powernull (x19 = the passive): the Xiao Powernull Cooldown setting replaces _patternCount (+0x40)"
+      },
+      {
+        "gate": "head_regen",
+        "param": 0,
+        "offset": "0x2907884",
+        "word": "aa1f03e2",
+        "reason": "PassiveAbility_180001.OnRoundStart, after mov w1, #4 (draw): Hardmode Head >= 2 sets w1 to 8 before the call"
+      },
+      {
+        "gate": "head_regen",
+        "param": 1,
+        "offset": "0x29078a4",
+        "word": "aa1f03e2",
+        "reason": "PassiveAbility_180001.OnRoundStart, after mov w1, #6 (light): Hardmode Head >= 2 sets w1 to 12 before the tail call"
+      },
+      {
+        "gate": "head_regen",
+        "param": 2,
+        "offset": "0x2908184",
+        "word": "aa1f03e2",
+        "reason": "PassiveAbility_180002.OnRoundStart, after mov w1, #4 (draw): Hardmode Head >= 2 sets w1 to 8 before the call"
+      },
+      {
+        "gate": "head_regen",
+        "param": 3,
+        "offset": "0x29081a4",
+        "word": "aa1f03e2",
+        "reason": "PassiveAbility_180002.OnRoundStart, after mov w1, #6 (light): Hardmode Head >= 2 sets w1 to 12 before the tail call"
       }
     ]
   }

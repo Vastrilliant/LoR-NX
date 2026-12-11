@@ -522,6 +522,13 @@ static void on_xiao_powernull(uint64_t *r, int p) {
     *(int *)((uintptr_t)(p == 0 ? r[0] : r[19]) + F_PASSIVE_PATTERN_COUNT) = n < 0 ? 0x7FFFFFFF : n + 1;
 }
 
+// Hardmode Head: the Finnal passives replace the Head's and Claw's round-start draw and light with 8 and 12; the host
+// changes the argument of the vanilla calls (param even: draw, odd: light).
+static void on_head_regen(uint64_t *r, int p) {
+    if (!finnal_stage_active() || setting("DM_MOD_FINNAL_HEADMODE", 0) < 2) return;
+    r[1] = (p & 1) ? 12 : 8;
+}
+
 __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_MANAGER_CREATED, on_manager_created);
     gate_obs_set(MODGATE_FINNAL_BATTLE_WAVE_START, on_wave_start);
@@ -530,4 +537,5 @@ __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_EMOTION_COIN_SLOT, on_emotion_coin_slot);
     gate_obs_set(MODGATE_FINNAL_BATTLE_RENCOUNTER_START, on_rencounter_start);
     gate_obs_set(MODGATE_FINNAL_BATTLE_XIAO_POWERNULL, on_xiao_powernull);
+    gate_obs_set(MODGATE_FINNAL_BATTLE_HEAD_REGEN, on_head_regen);
 }
