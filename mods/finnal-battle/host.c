@@ -38,6 +38,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_UI_CHARACTER_RENDERER_SLOT 0x51C7AB8u
 #define K_HEXAGONAL_MAP_SLOT 0x51E5688u
 #define K_BATTLE_CAM_SLOT 0x51CC2C8u
+#define K_BATTLE_MANAGER_UI_SLOT 0x51D93E8u
 
 #define F_UNIT_UNIT_DATA 0x40
 #define F_UNIT_INDEX 0x48
@@ -54,6 +55,12 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define F_ARRAY_DATA 0x20
 #define F_STRING_LENGTH 0x10
 #define F_STRING_CHARS 0x14
+#define F_BMU_TARGET_ARROW 0x40
+#define F_ARROW_ALLY 0x70
+#define F_ARROW_ENEMY 0x78
+#define F_ARROW_PARRYING 0x80
+#define F_ARROW_DATA 0x60
+#define F_ARROW_DATA_SUBTARGETS 0x28
 
 #define FACTION_ENEMY 0
 #define FACTION_PLAYER 1
@@ -170,15 +177,27 @@ static void refill_librarian(void *unit) {
     FN(K_ALLY_DRAW_CARDS, void, void *, int, const void *)(field(unit, F_UNIT_ALLY_CARD_DETAIL), 2, NULL);
 }
 
-static void clean_dead_enemies(void *bom) {
-    void *units[MAX_UNITS];
-    int n = snapshot(unit_list(bom, FACTION_ENEMY, 0), units, MAX_UNITS), removed = 0;
-    for (int i = 0; i < n; i++)
-        if (units[i] && (FN(K_UNIT_IS_DEAD, int, void *, const void *)(units[i], NULL) & 1)) {
-            FN(K_BATTLEOBJMGR_UNREGISTER, void, void *, void *, const void *)(bom, units[i], NULL);
-            removed++;
-        }
-    LOG("[mod finnal-battle] cleaned %d dead enemies of %d", removed, n);
+static void set_portrait(void *renderer, void *unit, int slot) {
+    void *udata = field(field(unit, F_UNIT_UNIT_DATA), F_UNIT_DATA_UNIT);
+    if (renderer && udata)
+        FN(K_UI_SET_CHARACTER, void, void *, void *, int, int, int, const void *)(renderer, udata, slot, 1, 0, NULL);
+}
+
+// The target arrow pools are fixed (25 ally, 25 enemy, 30 parrying, built in Awake) while the target list has one entry
+// per die plus its switchable sub-targets, so with many units ShowTargetLines runs off the end (the PC mod hides that
+// with a Harmony finalizer). Log both sides until the overflow can be fixed without a managed exception handler.
+static void log_arrow_state(void) {
+    void *bmu = singleton_behavior(K_BATTLE_MANAGER_UI_SLOT);
+    void *arrows = bmu ? field(bmu, F_BMU_TARGET_ARROW) : NULL;
+    if (!arrows) return;
+    void *data = field(arrows, F_ARROW_DATA);
+    int n = list_count(data), need = 0;
+    for (int i = 0; i < n; i++) {
+        void *e = list_get(data, i);
+        if (e) need += 1 + list_count(field(e, F_ARROW_DATA_SUBTARGETS));
+    }
+    LOG("[mod finnal-battle] target arrows: ally %d enemy %d parrying %d, data %d, need %d",
+        list_count(field(arrows, F_ARROW_ALLY)), list_count(field(arrows, F_ARROW_ENEMY)), list_count(field(arrows, F_ARROW_PARRYING)), n, need);
 }
 
 static int enemy_height(int id) {
@@ -310,32 +329,51 @@ static void layout_phase(int phase) {
         if (!unit) continue;
         void *view = field(unit, F_UNIT_VIEW);
         if (view) FN(K_UNIT_VIEW_CHANGE_SCALE, void, void *, int, const void *)(view, MAP_SIZE_L, NULL);
-        void *udata = field(field(unit, F_UNIT_UNIT_DATA), F_UNIT_DATA_UNIT);
-        int slot = standing <= STANDING_SLOTS ? standing : 0;
-        *(int *)((uint8_t *)unit + F_UNIT_INDEX) = slot;
-        if (renderer && udata)
-            FN(K_UI_SET_CHARACTER, void, void *, void *, int, int, int, const void *)(renderer, udata, standing <= STANDING_SLOTS ? standing + 5 : 5, 1, 0, NULL);
-        if (standing <= STANDING_SLOTS) standing++;
+        if (standing <= STANDING_SLOTS) {
+            *(int *)((uint8_t *)unit + F_UNIT_INDEX) = standing;
+            set_portrait(renderer, unit, standing + 5);
+            standing++;
+        } else {
+            *(int *)((uint8_t *)unit + F_UNIT_INDEX) = 0;
+            set_portrait(renderer, unit, 5);
+        }
         void *move = field(unit, F_UNIT_MOVE_DETAIL);
         if (move) FN(K_UNIT_RETURN_TO_FORMATION, void, void *, int, const void *)(move, 1, NULL);
     }
     LOG("[mod finnal-battle] arranged %d enemies", n);
+    log_arrow_state();
 }
 
-static void round_end_run(uint64_t *r, int param) {
-    (void)r; (void)param;
-    if (!main_base()) return;
-    void *bom = objects();
-    if (!bom) return;
-    if (list_count(unit_list(bom, FACTION_ENEMY, 1)) > 0) return;
-    clean_dead_enemies(bom);
-    s_phase++;
-    LOG("[mod finnal-battle] starting wave %d", s_phase);
-    if (s_phase > LAST_WAVE) {
-        s_finished = 1;
-        LOG("[mod finnal-battle] the last wave is cleared, the stage can finish");
-        return;
+// EnemyTeamStageManager_UltimaAgain.CleanUp, run at every round end: drop the dead (or park them at the last standing
+// index from phase 7 on), refresh the standing indices and portraits, reshuffle, and rebuild the hex map, camera and
+// battle UI for the next round.
+static void cleanup_layout(void *bom, int phase) {
+    int pseudo = phase >= 7;
+    void *renderer = singleton_behavior(K_UI_CHARACTER_RENDERER_SLOT);
+    void *units[MAX_UNITS];
+    int n = snapshot(unit_list(bom, FACTION_ENEMY, 0), units, MAX_UNITS);
+    int standing = 0, removed = 0, parked = 0;
+    for (int k = 0; k < n; k++) {
+        void *u = units[k];
+        if (!u) continue;
+        if (FN(K_UNIT_IS_DEAD, int, void *, const void *)(u, NULL) & 1) {
+            if (pseudo) {
+                *(int *)((uint8_t *)u + F_UNIT_INDEX) = STANDING_SLOTS;
+                parked++;
+            } else {
+                FN(K_BATTLEOBJMGR_UNREGISTER, void, void *, void *, const void *)(bom, u, NULL);
+                removed++;
+            }
+        } else if (standing < STANDING_SLOTS || (!pseudo && standing == STANDING_SLOTS)) {
+            *(int *)((uint8_t *)u + F_UNIT_INDEX) = standing;
+            set_portrait(renderer, u, standing + 5);
+            standing++;
+        } else {
+            *(int *)((uint8_t *)u + F_UNIT_INDEX) = 0;
+            set_portrait(renderer, u, 5);
+        }
     }
+    pos_shuffle(phase, setting("DM_MOD_FINNAL_SCATTER", 0));
     void *map = singleton_behavior(K_HEXAGONAL_MAP_SLOT);
     if (map) {
         FN(K_HEX_RESET_MAP, void, void *, const void *)(map, NULL);
@@ -343,6 +381,25 @@ static void round_end_run(uint64_t *r, int param) {
     }
     void *cam = singleton_behavior(K_BATTLE_CAM_SLOT);
     if (cam) FN(K_CAM_RESET, void, void *, const void *)(cam, NULL);
+    FN(K_BATTLEOBJMGR_INIT_UI, void, void *, const void *)(bom, NULL);
+    LOG("[mod finnal-battle] round cleanup: %d dead (%d removed, %d parked), %d standing", removed + parked, removed, parked, standing);
+    log_arrow_state();
+}
+
+static void round_end_run(uint64_t *r, int param) {
+    (void)r; (void)param;
+    if (!main_base()) return;
+    void *bom = objects();
+    if (!bom) return;
+    cleanup_layout(bom, s_phase);
+    if (list_count(unit_list(bom, FACTION_ENEMY, 1)) > 0) return;
+    s_phase++;
+    LOG("[mod finnal-battle] starting wave %d", s_phase);
+    if (s_phase > LAST_WAVE) {
+        s_finished = 1;
+        LOG("[mod finnal-battle] the last wave is cleared, the stage can finish");
+        return;
+    }
     void *players[MAX_UNITS];
     int np = snapshot(unit_list(bom, FACTION_PLAYER, 1), players, MAX_UNITS);
     for (int i = 0; i < np; i++)
