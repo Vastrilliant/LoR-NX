@@ -180,7 +180,8 @@
     "wave_start",
     "round_end_last",
     "is_stage_finishable",
-    "emotion_coin_slot"
+    "emotion_coin_slot",
+    "rencounter_start"
   ],
   "host": "host.c",
   "obs": {
@@ -222,6 +223,12 @@
         "offset": "0x23589f0",
         "word": "b9401ac9",
         "reason": "BattleEmotionCoinUI.Init, before the coin slot bounds check (enemy: array in x22, index in w26)"
+      },
+      {
+        "gate": "rencounter_start",
+        "offset": "0x2dc1138",
+        "word": "975741ca",
+        "reason": "RencounterManager.StartRencounter, right after it overwrites _bNoDelay (+0xf8) with IsTwistedArgaliaBattleEnd (x19 = the manager): Dice Speed Up sets it back to true while the Finnal stage runs, as the PC mod's postfix does"
       }
     ]
   }

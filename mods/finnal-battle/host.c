@@ -31,6 +31,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_HEX_ON_ROUND_START 0x211A8A0u
 #define K_CAM_RESET 0x2B40380u
 #define K_RANDOM_RANGE 0x1DB1070u
+#define K_RENCOUNTER_SET_NODELAY 0x2DC0F10u
 #define K_SINGLETON_GET_INSTANCE 0x2D5CA30u
 #define K_SINGLETONBEHAVIOR_GET_INSTANCE 0x2D5C5E0u
 #define K_METADATA_INIT 0x3916C0u
@@ -50,6 +51,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define F_UNIT_ALLY_CARD_DETAIL 0x110
 #define F_UNIT_PASSIVE_DETAIL 0x128
 #define F_UNIT_DATA_UNIT 0x10
+#define F_STAGE_ENEMY_MANAGER 0x50
 #define F_LIST_ITEMS 0x10
 #define F_LIST_SIZE 0x18
 #define F_ARRAY_DATA 0x20
@@ -448,10 +450,22 @@ static void on_emotion_coin_slot(uint64_t *r, int enemy) {
     if (size && (uint32_t)r[index] >= size) r[index] = size - 1;
 }
 
+// Dice Speed Up: the PC mod's Harmony postfix on RencounterManager.StartRencounter (SetNodelay(true)). The gate sits
+// right after StartRencounter overwrites _bNoDelay, and only in the Finnal stage, which StageController still names.
+static void on_rencounter_start(uint64_t *r, int p) {
+    (void)p;
+    if (!s_mgr || !main_base()) return;
+    if (!setting("DM_MOD_FINNAL_DICESPEEDUP", 1)) return;
+    void *stage = singleton(K_STAGECONTROLLER_INSTANCE_SLOT);
+    if (!stage || field(stage, F_STAGE_ENEMY_MANAGER) != s_mgr) return;
+    FN(K_RENCOUNTER_SET_NODELAY, void, void *, int, const void *)((void *)r[19], 1, NULL);
+}
+
 __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_MANAGER_CREATED, on_manager_created);
     gate_obs_set(MODGATE_FINNAL_BATTLE_WAVE_START, on_wave_start);
     gate_obs_set(MODGATE_FINNAL_BATTLE_ROUND_END_LAST, on_round_end_last);
     gate_obs_set(MODGATE_FINNAL_BATTLE_IS_STAGE_FINISHABLE, on_is_stage_finishable);
     gate_obs_set(MODGATE_FINNAL_BATTLE_EMOTION_COIN_SLOT, on_emotion_coin_slot);
+    gate_obs_set(MODGATE_FINNAL_BATTLE_RENCOUNTER_START, on_rencounter_start);
 }
