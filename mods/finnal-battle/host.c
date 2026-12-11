@@ -626,6 +626,16 @@ static void on_head_wave(uint64_t *r, int p) {
     FN(K_UNIT_SET_HP, void, void *, int, const void *)(owner, FN(K_UNIT_GET_MAX_HP, int, void *, const void *)(owner, NULL), NULL);
 }
 
+// The map override passives' Finnal versions empty the write that shifts the wave's emotion total bonus
+// (emotionTotalBonus = ±emotionTotalCoinNumber): at the store, the value register is set back to the field's
+// current value, so the store rewrites it unchanged. x8 holds the team at every site.
+static const int k_map_bonus_regs[] = { 9, 9, 9, 9, 10 };  // 150036, 150037, 230124, 1300001, 151139
+
+static void on_map_bonus(uint64_t *r, int p) {
+    if (!finnal_stage_active() || (unsigned)p >= sizeof k_map_bonus_regs / sizeof k_map_bonus_regs[0] || !r[8]) return;
+    r[k_map_bonus_regs[p]] = (uint32_t)*(const int *)((uintptr_t)r[8] + 0x40);
+}
+
 __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_MANAGER_CREATED, on_manager_created);
     gate_obs_set(MODGATE_FINNAL_BATTLE_WAVE_START, on_wave_start);
@@ -637,4 +647,5 @@ __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_HEAD_REGEN, on_head_regen);
     gate_obs_set(MODGATE_FINNAL_BATTLE_HEAD_WAVE, on_head_wave);
     gate_obs_set(MODGATE_FINNAL_BATTLE_CRYING_CARDS, on_crying_cards);
+    gate_obs_set(MODGATE_FINNAL_BATTLE_MAP_BONUS, on_map_bonus);
 }

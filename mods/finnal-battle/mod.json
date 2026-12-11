@@ -185,7 +185,8 @@
     "xiao_powernull",
     "head_regen",
     "head_wave",
-    "crying_cards"
+    "crying_cards",
+    "map_bonus"
   ],
   "host": "host.c",
   "obs": {
@@ -295,6 +296,41 @@
         "offset": "0x2907eb4",
         "word": "f9401268",
         "reason": "PassiveAbility_180002.OnWaveStart after its own setup (ldr x8, [x19, #0x20]; x19 = the passive): the owner's HP is set back to its maximum"
+      },
+      {
+        "gate": "map_bonus",
+        "param": 0,
+        "offset": "0x28f9480",
+        "word": "b9004109",
+        "reason": "PassiveAbility_150036.OnRoundStart, the emotionTotalBonus store (w9 = -emotionTotalCoinNumber; x8 = the team): the Finnal version drops it"
+      },
+      {
+        "gate": "map_bonus",
+        "param": 1,
+        "offset": "0x28fa42c",
+        "word": "b9004109",
+        "reason": "PassiveAbility_150037.OnRoundStart, the emotionTotalBonus store: the Finnal version is empty"
+      },
+      {
+        "gate": "map_bonus",
+        "param": 2,
+        "offset": "0x21a74ec",
+        "word": "b9004109",
+        "reason": "PassiveAbility_230124.OnRoundStart, the emotionTotalBonus store: the Finnal version is empty"
+      },
+      {
+        "gate": "map_bonus",
+        "param": 3,
+        "offset": "0x2905db4",
+        "word": "b9004109",
+        "reason": "PassiveAbility_1300001.OnRoundStart, the emotionTotalBonus store: the Finnal version is empty"
+      },
+      {
+        "gate": "map_bonus",
+        "param": 4,
+        "offset": "0x290189c",
+        "word": "b900410a",
+        "reason": "PassiveAbility_151139.OnRoundStart, the emotionTotalBonus store: the Finnal version is empty"
       }
     ]
   }
