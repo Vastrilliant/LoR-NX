@@ -59,6 +59,10 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_CREATE_DEFAULT_UNIT 0x28849D0u
 #define K_BATTLEOBJMGR_REGISTER 0x2884FF0u
 #define K_GET_FORMATION_POSITION 0x1D1E580u
+#define K_SET_MAP_INFO 0x1D21FB0u
+#define K_GET_MAP_INFO 0x1D22080u
+#define K_CHANGE_SEPHIRAH_MAP 0x288F620u
+#define K_CHANGE_SPECIAL_MAP 0x288F120u
 #define K_PASSIVE_ON_CREATED 0x1E803F0u
 #define K_PASSIVE_ON_UNIT_CREATED 0x1E7FB70u
 #define K_PASSIVE_ON_WAVE_START 0x1E7F950u
@@ -103,6 +107,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define VTABLE_STRIDE 0x10
 #define KLASS_COPY_SIZE 0x200
 #define F_STAGE_ENEMY_MANAGER 0x50
+#define F_STAGE_TYPE 0x18
 #define F_PASSIVE_PATTERN_COUNT 0x40
 #define F_LIST_ITEMS 0x10
 #define F_LIST_SIZE 0x18
@@ -161,7 +166,7 @@ static const struct { const int *ids; int count; } k_phases[] = {
 static uint8_t *s_main;
 static void *s_mgr;
 static void *s_string_klass;
-static int s_phase, s_finished;
+static int s_phase, s_finished, s_last_phase;
 static void *s_unit_ids[MAX_UNITS];
 static int s_unit_id_values[MAX_UNITS];
 static int s_unit_id_count;
@@ -884,6 +889,7 @@ static void on_wave_start(uint64_t *r, int p) {
     s_phase = 0;
     s_finished = 0;
     s_angela = 0;
+    s_last_phase = 0;
     floors_setup();
     LOG("[mod finnal-battle] battle start: ChildImmobilizeNerf=%d ScatterMode=%d PlutoOff=%d DiceSpeedUp=%d HeadMode=%d XiaoNullStart=%d XiaoNullCooldown=%d",
         setting("DM_MOD_FINNAL_CHILDNERF", 0), setting("DM_MOD_FINNAL_SCATTER", 0), setting("DM_MOD_FINNAL_PLUTOOFF", 0), setting("DM_MOD_FINNAL_DICESPEEDUP", 1),
@@ -955,9 +961,49 @@ static void on_map_bonus(uint64_t *r, int p) {
     r[k_map_bonus_regs[p]] = (uint32_t)*(const int *)((uintptr_t)r[8] + 0x40);
 }
 
+// EnemyTeamStageManager_UltimaAgain.PhaseMapCheck, the map part (its dialogs, themes and map-manager swaps are not
+// ported): each phase sets the stage's map info and some bring that map in. 6 and 8 fall through to the default.
+static void phase_map_check(int phase) {
+    if (s_last_phase == phase) return;
+    s_last_phase = phase;
+    void *stage = singleton(K_STAGECONTROLLER_INSTANCE_SLOT);
+    if (!stage) return;
+    void *model = FN(K_STAGE_GET_STAGE_MODEL, void *, void *, const void *)(stage, NULL);
+    void *scene = singleton_behavior(K_BATTLE_SCENE_ROOT_SLOT);
+    if (!model) return;
+    if (phase != 10 && phase != 12) *(int *)((uint8_t *)stage + F_STAGE_TYPE) = 0;  // StageType.Invitation
+    int map = -1, special = 0, sephirah = 0;
+    switch (phase) {
+        case 4: map = 0; break;
+        case 5: map = 1; special = 1; break;
+        case 7: map = 2; special = 1; break;
+        case 9: sephirah = 1; break;
+        case 10: map = 4; special = 1; break;
+        case 11: map = 5; break;
+        case 12: case 13: sephirah = 1; break;
+        default: break;
+    }
+    FN(K_SET_MAP_INFO, void, void *, int, const void *)(model, map, NULL);
+    if (special && scene) {
+        void *name = FN(K_GET_MAP_INFO, void *, void *, const void *)(model, NULL);
+        if (name) FN(K_CHANGE_SPECIAL_MAP, int, void *, void *, int, int, const void *)(scene, name, 1, 1, NULL);
+    } else if (sephirah && scene) {
+        FN(K_CHANGE_SEPHIRAH_MAP, void, void *, int, int, const void *)(scene, s_current_floor, 1, NULL);
+    }
+    if (phase == 10 || phase == 12 || phase == 13) *(int *)((uint8_t *)stage + F_STAGE_TYPE) = 1;  // StageType.Creature
+    LOG("[mod finnal-battle] phase %d map %d", phase, map);
+}
+
+static void on_round_start(uint64_t *r, int p) {
+    (void)p;
+    if (!s_mgr || (void *)r[0] != s_mgr) return;
+    phase_map_check(s_phase);
+}
+
 __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_MANAGER_CREATED, on_manager_created);
     gate_obs_set(MODGATE_FINNAL_BATTLE_WAVE_START, on_wave_start);
+    gate_obs_set(MODGATE_FINNAL_BATTLE_ROUND_START, on_round_start);
     gate_obs_set(MODGATE_FINNAL_BATTLE_ROUND_END_LAST, on_round_end_last);
     gate_obs_set(MODGATE_FINNAL_BATTLE_IS_STAGE_FINISHABLE, on_is_stage_finishable);
     gate_obs_set(MODGATE_FINNAL_BATTLE_EMOTION_COIN_SLOT, on_emotion_coin_slot);
