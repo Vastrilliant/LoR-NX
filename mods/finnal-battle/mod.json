@@ -187,7 +187,8 @@
     "head_regen",
     "head_wave",
     "crying_cards",
-    "map_bonus"
+    "map_bonus",
+    "manager_target"
   ],
   "host": "host.c",
   "obs": {
@@ -338,6 +339,27 @@
         "offset": "0x290189c",
         "word": "b900410a",
         "reason": "PassiveAbility_151139.OnRoundStart, the emotionTotalBonus store: the Finnal version is empty"
+      },
+      {
+        "gate": "manager_target",
+        "param": 0,
+        "offset": "0x1f4dd84",
+        "word": "d65f03c0",
+        "reason": "EnemyTeamStageManager.BlockEnemyAggroChange ret (x0 = the result): the Finnal manager returns true in phase 5 while a 240428 child lives"
+      },
+      {
+        "gate": "manager_target",
+        "param": 1,
+        "offset": "0x1f4dd94",
+        "word": "d65f03c0",
+        "reason": "EnemyTeamStageManager.HideEnemyTarget ret (x0 = the result): the Finnal manager returns true in phase 5 while a 240428 child lives"
+      },
+      {
+        "gate": "manager_target",
+        "param": 2,
+        "offset": "0x1f4ddb4",
+        "word": "d65f03c0",
+        "reason": "EnemyTeamStageManager.IsHideDiceAbilityInfo ret (x0 = the result): the Finnal manager returns true in phase 5 while a 240328 child lives"
       }
     ]
   }

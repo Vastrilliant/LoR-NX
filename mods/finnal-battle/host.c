@@ -961,6 +961,26 @@ static void on_map_bonus(uint64_t *r, int p) {
     r[k_map_bonus_regs[p]] = (uint32_t)*(const int *)((uintptr_t)r[8] + 0x40);
 }
 
+static int any_enemy_has_passive(uintptr_t probe) {
+    void *units[MAX_UNITS];
+    int n = snapshot(unit_list(objects(), FACTION_ENEMY, 1), units, MAX_UNITS);
+    for (int i = 0; i < n; i++) {
+        void *passives[MAX_UNITS];
+        int np = units[i] ? snapshot(field(field(units[i], F_UNIT_PASSIVE_DETAIL), F_PASSIVE_DETAIL_LIST), passives, MAX_UNITS) : 0;
+        for (int k = 0; k < np; k++)
+            if (passives[k] && passive_has_override(passives[k], probe)) return 1;
+    }
+    return 0;
+}
+
+// The manager's phase-5 targeting overrides (the base methods return false; the gates are on their ret and set x0):
+// param 0 BlockEnemyAggroChange and 1 HideEnemyTarget while a Crying child with 240428 is on the field, 2
+// IsHideDiceAbilityInfo with 240328.
+static void on_manager_target(uint64_t *r, int p) {
+    if (!s_mgr || !main_base() || s_phase != 5) return;
+    if (any_enemy_has_passive(p == 2 ? 0x270D5A0 : 0x270D5C0)) r[0] = 1;
+}
+
 // EnemyTeamStageManager_UltimaAgain.PhaseMapCheck, the map part (its dialogs, themes and map-manager swaps are not
 // ported): each phase sets the stage's map info and some bring that map in. 6 and 8 fall through to the default.
 static void phase_map_check(int phase) {
@@ -1013,4 +1033,5 @@ __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
     gate_obs_set(MODGATE_FINNAL_BATTLE_HEAD_WAVE, on_head_wave);
     gate_obs_set(MODGATE_FINNAL_BATTLE_CRYING_CARDS, on_crying_cards);
     gate_obs_set(MODGATE_FINNAL_BATTLE_MAP_BONUS, on_map_bonus);
+    gate_obs_set(MODGATE_FINNAL_BATTLE_MANAGER_TARGET, on_manager_target);
 }
