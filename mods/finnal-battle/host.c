@@ -26,6 +26,8 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_UNIT_VIEW_CHANGE_SKIN 0x235CF10u
 #define K_UNIT_LOSE_HP 0x1EFCC10u
 #define K_PASSIVE_CRYING_ADD_CARD 0x270D400u
+#define K_ALLY_ADD_NEW_CARD 0x1F01510u
+#define K_ALLY_ADD_CARD_TO_DECK 0x1F01810u
 #define K_ALLY_EXHAUST_CARDS 0x1EFFE10u
 #define K_RANDOM_VALUE_FOR_PROB 0x1DB1A40u
 #define K_STAGE_GET_CUR_FLOOR 0x1CFAFC0u
@@ -79,6 +81,7 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define F_UNIT_BREAK_DETAIL 0xB0
 #define F_UNIT_CARD_SLOT_DETAIL 0x100
 #define F_UNIT_ALLY_CARD_DETAIL 0x110
+#define F_UNIT_FORCE_RETREAT 0xD9
 #define F_UNIT_PASSIVE_DETAIL 0x128
 #define F_UNIT_DATA_UNIT 0x10
 #define F_PASSIVE_DETAIL_LIST 0x18
@@ -299,17 +302,41 @@ static const struct { uintptr_t probe; const char *id; } k_passive_removals[] = 
     { 0x21A4990, "230013" },   // PassiveAbility_230013.OnRoundStart
 };
 
-static void replace_passives(void *unit) {
+static void remove_passive_by_probe(void *unit, uintptr_t probe, const char *name) {
     void *detail = field(unit, F_UNIT_PASSIVE_DETAIL);
     void *passives[MAX_UNITS];
     int n = snapshot(field(detail, F_PASSIVE_DETAIL_LIST), passives, MAX_UNITS);
     for (int k = 0; k < n; k++)
-        for (size_t j = 0; j < sizeof k_passive_removals / sizeof k_passive_removals[0]; j++)
-            if (passive_has_override(passives[k], k_passive_removals[j].probe)) {
-                LOG("[mod finnal-battle] removing passive %s", k_passive_removals[j].id);
-                FN(K_PASSIVE_DESTROY, void, void *, void *, const void *)(detail, passives[k], NULL);
-                break;
-            }
+        if (passive_has_override(passives[k], probe)) {
+            LOG("[mod finnal-battle] removing passive %s", name);
+            FN(K_PASSIVE_DESTROY, void, void *, void *, const void *)(detail, passives[k], NULL);
+            return;
+        }
+}
+
+static void replace_passives(void *unit) {
+    for (size_t j = 0; j < sizeof k_passive_removals / sizeof k_passive_removals[0]; j++)
+        remove_passive_by_probe(unit, k_passive_removals[j].probe, k_passive_removals[j].id);
+}
+
+// CryingChildrenHandler.CryingChildrenEdit: the children's hands and decks get the Finnal cards; 42008 also gets the
+// special deck, forced retreat and loses two passives. The mod's PassiveAbility_10001 has no counterpart here.
+static void crying_edit(void *unit, int id) {
+    void *cards = field(unit, F_UNIT_ALLY_CARD_DETAIL);
+    if (!cards) return;
+    if (id == 42008) {
+        for (int i = 0; i < 7; i++) FN(K_ALLY_ADD_NEW_CARD, void, void *, int, int, const void *)(cards, 508008, 0, NULL);
+        *(uint8_t *)((uintptr_t)unit + F_UNIT_FORCE_RETREAT) = 1;
+        remove_passive_by_probe(unit, 0x270D560, "240228");
+        remove_passive_by_probe(unit, 0x270D600, "240628");
+        return;
+    }
+    FN(K_ALLY_ADD_NEW_CARD, void, void *, int, int, const void *)(cards, 508007, 0, NULL);
+    for (int i = 0; i < 2; i++) {
+        FN(K_ALLY_ADD_CARD_TO_DECK, void, void *, int, int, const void *)(cards, 508006, 0, NULL);
+        FN(K_ALLY_ADD_CARD_TO_DECK, void, void *, int, int, const void *)(cards, 508007, 0, NULL);
+    }
+    FN(K_ALLY_ADD_CARD_TO_DECK, void, void *, int, int, const void *)(cards, 508007, 0, NULL);
 }
 
 // The spawned unit's id, for the gates that implement a passive's Finnal logic.
@@ -585,6 +612,7 @@ static void spawn_phase(void *bom, int phase) {
             if (skin && view) FN(K_UNIT_VIEW_CHANGE_SKIN, void, void *, void *, const void *)(view, skin, NULL);
             FN(K_UNIT_LOSE_HP, void, void *, int, const void *)(unit, 60, NULL);
         }
+        if (id == 42005 || id == 42006 || id == 42007 || id == 42008) crying_edit(unit, id);
         spawned++;
         if (slot == STANDING_SLOTS && !benched) {
             benched = 1;
