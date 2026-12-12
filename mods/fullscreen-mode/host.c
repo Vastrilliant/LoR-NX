@@ -367,6 +367,19 @@ static void rec_compact(void) {
     LOG("[mod fullscreen-mode] element table compacted: %d entries, %d kept (changed or container)", before, k);
 }
 
+static int s_rebase_logged;
+
+// The recorded original changes when the game lays an element out behind the mod's back: the one event that can
+// accumulate drift (each visit then takes the already-adjusted layout as the new original). Logged, capped, to see it.
+static void rec_rebase_log(rec_t *r, const char *what, const float *old, const float *now) {
+    if (!r->obj || s_rebase_logged >= 200) return;
+    s_rebase_logged++;
+    char name[48];
+    ascii_name(r->obj, name, sizeof name);
+    LOG("[mod fullscreen-mode]   \"%s\" original %s changed by the game: (%.1f,%.1f,%.1f,%.1f) -> (%.1f,%.1f,%.1f,%.1f)", name, what,
+        old[0], old[1], old[2], old[3], now[0], now[1], now[2], now[3]);
+}
+
 static void rec_sync(rec_t *r, const float *ca, const float *co) {
     if (!r->seen) {
         r->seen = 1;
@@ -374,8 +387,8 @@ static void rec_sync(rec_t *r, const float *ca, const float *co) {
         memcpy(r->aa, ca, sizeof r->aa); memcpy(r->ao, co, sizeof r->ao);
         return;
     }
-    if (!same4(ca, r->aa, 1e-5f)) memcpy(r->oa, ca, sizeof r->oa);
-    if (!same4(co, r->ao, 1e-3f)) memcpy(r->oo, co, sizeof r->oo);
+    if (!same4(ca, r->aa, 1e-5f)) { rec_rebase_log(r, "anchors", r->oa, ca); memcpy(r->oa, ca, sizeof r->oa); }
+    if (!same4(co, r->ao, 1e-3f)) { rec_rebase_log(r, "offsets", r->oo, co); memcpy(r->oo, co, sizeof r->oo); }
 }
 
 static void calc_set(rec_t *r, int calc, int act, double x0, double x1, double y0, double y1) {
