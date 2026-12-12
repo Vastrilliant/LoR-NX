@@ -171,7 +171,7 @@ struct ModSettingsPage: View {
     @ViewBuilder private var infoPanel: some View {
         if mod.info != nil || mod.warning != nil {
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array((mod.info ?? "").components(separatedBy: "\n").filter { !$0.isEmpty }.enumerated()), id: \.offset) { _, line in Text(line) }
+                ForEach(Array((mod.info ?? "").components(separatedBy: "\n").filter { !$0.isEmpty }.enumerated()), id: \.offset) { item in Text(item.element) }
                 if let warning = mod.warning { Text(warning).foregroundStyle(.red) }
             }
             .font(.custom("Menlo", size: 12))
