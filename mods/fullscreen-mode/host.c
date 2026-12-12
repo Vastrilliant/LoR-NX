@@ -1475,7 +1475,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
     static int watching_depth = -1;
     if (!watch_once) { watch_once = 1; watch = getenv("DM_MOD_FULLSCREEN_WATCH"); }
     if (watching_depth >= 0 && depth <= watching_depth) watching_depth = -1;
-    if (watch && watch[0] && watch_lines < 300) {
+    if (watch && watch[0] && watch_lines < 800) {
         char name[48] = {0};
         int match = 0, from_name = 0;
         if (watching_depth >= 0) match = 1;
@@ -1491,7 +1491,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
                 d0, d1, a0, a1, t0, t1, k_act_name[act]);
             // A child's check is local to its parent: an ancestor placed wrong keeps every descendant at its own
             // target while the group is displaced. Log the chain (position and scale) for the named element.
-            if (from_name && watch_lines < 250) {
+            if (from_name && watch_lines < 800) {
                 void *up_tf = FN(K_TRANSFORM_GET_PARENT, void *, void *, const void *)(tf, NULL);
                 for (int up = 1; up_tf && up <= 6; up++) {
                     vec3 wp = FN(K_TRANSFORM_GET_POSITION, vec3, void *, const void *)(up_tf, NULL);
