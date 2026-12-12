@@ -1467,6 +1467,21 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
         }
         return;
     }
+    // DM_MOD_FULLSCREEN_WATCH=<part of a name>: log every decision of the matching elements (a subtree, by name), so a
+    // displaced UI's whole lifecycle is visible across a visit instead of the first two changes of each element.
+    static int watch_lines;
+    static const char *watch;
+    static int watch_once;
+    if (!watch_once) { watch_once = 1; watch = getenv("DM_MOD_FULLSCREEN_WATCH"); }
+    if (watch && watch[0] && watch_lines < 300) {
+        char name[48];
+        ascii_name(tf, name, sizeof name);
+        if (strstr(name, watch)) {
+            watch_lines++;
+            LOG("[mod fullscreen-mode] WATCH %*s\"%s\" design %.0f..%.0f x %.0f..%.0f actual %.0f..%.0f %.0f..%.0f target %.0f..%.0f act %s", depth * 2, "", name,
+                d0, d1, v0, v1, a0, a1, t0, t1, k_act_name[act]);
+        }
+    }
     double was0 = a0, was1 = a1;
     int changed = 0;
     if (own) {
