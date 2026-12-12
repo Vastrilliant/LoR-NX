@@ -1627,7 +1627,14 @@ static int layout_canvas(void *sc, void *go, const float *ref, double aspect) {
         s_par_h[0] = fnv(2166136261u, root);
     }
     int before = g_changed;
-    process_children(tf, &cv, &pp, 0);
+    // A parent's placement changes its children's targets: one pass lands each level but leaves the deeper ones
+    // computed from the previous sizes, and the UI was only right after several sweeps. Repeat until it settles
+    // (the node budget still bounds the work).
+    for (int pass = 0; pass < 4; pass++) {
+        int was = g_changed;
+        process_children(tf, &cv, &pp, 0);
+        if (g_changed == was || g_budget <= 0) break;
+    }
     if (g_changed != before && log_ok()) {
         char name[48];
         ascii_name(go, name, sizeof name);
