@@ -19,6 +19,8 @@ struct Setting: Decodable, Identifiable {
     let min, max, step: Double?   // range
     let on, off: String?   // toggle: the values the variable takes (1 / 0 when not given)
     let format: String?    // range: "multiplier" shows the value as x1.25 instead of a percentage
+    let tag, tagColor: String?   // a mod: the badge after its name ([EXPERIMENTAL]) and its colour name (orange)
+    let info, warning: String?   // a mod: the note panel at the top of its settings page (info may hold line breaks; warning is drawn in red)
     var id: String { env }
     func noteText(_ v: String) -> String { optionNotes?[v] ?? note }   // the line under the label while v is chosen
     var sectionTitle: String { section ?? "Game" }
@@ -50,7 +52,7 @@ struct Setting: Decodable, Identifiable {
               let n = Double(v), n.isFinite, spec.bounds.contains(n) else { return nil }
         return n
     }
-    enum CodingKeys: String, CodingKey { case env, kind, label, note, def = "default", section, category, needs, unless, greyed, style, forced, optionNotes = "option_notes", level, base, options, min, max, step, on, off, format }
+    enum CodingKeys: String, CodingKey { case env, kind, label, note, def = "default", section, category, needs, unless, greyed, style, forced, optionNotes = "option_notes", level, base, options, min, max, step, on, off, format, tag, tagColor = "tag_color", info, warning }
 }
 struct SettingsFile: Decodable { let settings: [Setting] }
 

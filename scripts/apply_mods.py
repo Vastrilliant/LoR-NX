@@ -131,6 +131,8 @@ def main():
         if main_default not in ('0', '1'): sys.exit(f'[RED] {mid}: launcher default {main_default!r} must be 0 or 1')
         rows = [{'env': env, 'kind': 'toggle', 'section': 'Mods', 'category': category, 'label': lc.get('label', mod.get('title', mid)),
                  'note': lc.get('note', mod.get('description', '')), 'default': main_default, 'on': '1', 'off': '0'}]
+        for key in ('tag', 'tag_color', 'info', 'warning'):   # the launcher's badge on the mod's name and the note panel at the top of its settings
+            if lc.get(key): rows[0][key] = lc[key]
         if lc.get('forced'):   # "<VAR>=<value>": the switch follows that launcher setting (on while it has that value, off otherwise) and is not offered on the mods page (touch-ui follows Touchscreen Mode)
             if not re.fullmatch(r'DM_[A-Z0-9_]+=[^;=]+', lc['forced']): sys.exit(f'[RED] {mid}: launcher forced {lc["forced"]!r} must be <DM_VAR>=<value>')
             rows[0]['forced'] = lc['forced']

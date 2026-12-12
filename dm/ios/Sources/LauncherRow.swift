@@ -72,6 +72,19 @@ struct SettingRow: View {
 }
 
 #if os(iOS)   // the iPhone launcher only: the Mac window lists a mod's settings under it
+// A mod's badge after its name ([EXPERIMENTAL]): orange when the launcher row names "tag_color": "orange", secondary otherwise.
+struct ModTag: View {
+    let s: Setting
+
+    var body: some View {
+        if let tag = s.tag {
+            Text("[\(tag)]")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(s.tagColor == "orange" ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
+        }
+    }
+}
+
 // A mod with settings of its own, on the mods page: its switch, and a chevron that opens its settings page (ModSettingsPage). Tapping the switch only turns the mod on or off;
 // tapping anywhere else on the row (the chevron included) opens the page. A tap gesture, not a Button: the mod's note holds a link to the original mod, which must still open.
 // The chevron is drawn in the row's trailing inset, outside the layout, so the switch stays where the switches of the rows without settings are
@@ -93,7 +106,10 @@ struct ModEntryRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(s.label)
+                HStack(spacing: 6) {
+                    Text(s.label)
+                    ModTag(s: s)
+                }
                 if !note.isEmpty { Text(LocalizedStringKey(note)).font(.footnote).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -145,15 +161,30 @@ struct ModsBrowserPage: View {
 }
 
 // The page of one mod's settings, pushed from its row; the navigation bar's back button returns to the list. The settings can be changed while the mod is off (they apply once it is on)
+// A mod with an info panel (mod.json launcher "info" / "warning") shows it as the first row of the section, in Menlo, on the settings' own grey.
 struct ModSettingsPage: View {
     let mod: Setting
     @ObservedObject var m: LauncherModel
 
     private var on: Bool { (m.values[mod.env] ?? mod.def) == mod.onValue }
 
+    @ViewBuilder private var infoPanel: some View {
+        if mod.info != nil || mod.warning != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array((mod.info ?? "").components(separatedBy: "\n").filter { !$0.isEmpty }.enumerated()), id: \.offset) { _, line in Text(line) }
+                if let warning = mod.warning { Text(warning).foregroundStyle(.red) }
+            }
+            .font(.custom("Menlo", size: 12))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+            .listRowBackground(Color(.secondarySystemGroupedBackground))
+        }
+    }
+
     var body: some View {
         List {
             Section {
+                infoPanel
                 ForEach(m.modSettings(of: mod)) { SettingRow(s: $0, m: m) }
             } footer: {
                 if !on { Text("\(mod.label) is off. These settings apply once you turn it on.") }

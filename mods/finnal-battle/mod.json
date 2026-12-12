@@ -7,6 +7,10 @@
     "category": "Content",
     "label": "The Finnal Battle",
     "order": 100,
+    "tag": "EXPERIMENTAL",
+    "tag_color": "orange",
+    "info": "To access, enable workshop receptions and use two Impuritas level books\nRequires completing the final reception to access",
+    "warning": "WARNING: This mod is in its testing phase and it's UNFINISHED.",
     "note": "Take on a reception with multiple waves of enemies. Mod by [uGuardian’s Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2604058078)"
   },
   "settings": [
