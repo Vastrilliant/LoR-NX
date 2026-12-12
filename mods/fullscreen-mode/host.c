@@ -1467,16 +1467,25 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
         }
         return;
     }
-    // DM_MOD_FULLSCREEN_WATCH=<part of a name>: log every decision of the matching elements (a subtree, by name), so a
+    // DM_MOD_FULLSCREEN_WATCH=<part of a name>: log every decision of the matching elements and their subtrees, so a
     // displaced UI's whole lifecycle is visible across a visit instead of the first two changes of each element.
     static int watch_lines;
     static const char *watch;
     static int watch_once;
+    static int watching_depth = -1;
     if (!watch_once) { watch_once = 1; watch = getenv("DM_MOD_FULLSCREEN_WATCH"); }
+    if (watching_depth >= 0 && depth <= watching_depth) watching_depth = -1;
     if (watch && watch[0] && watch_lines < 300) {
-        char name[48];
-        ascii_name(tf, name, sizeof name);
-        if (strstr(name, watch)) {
+        char name[48] = {0};
+        int match = 0;
+        if (watching_depth >= 0) match = 1;
+        else {
+            ascii_name(tf, name, sizeof name);
+            match = strstr(name, watch) != NULL;
+            if (match) { watching_depth = depth; }   // its subtree follows, until the walk leaves this depth
+        }
+        if (match) {
+            if (!name[0]) ascii_name(tf, name, sizeof name);
             watch_lines++;
             LOG("[mod fullscreen-mode] WATCH %*s\"%s\" design %.0f..%.0f actual %.0f..%.0f target %.0f..%.0f act %s", depth * 2, "", name,
                 d0, d1, a0, a1, t0, t1, k_act_name[act]);
