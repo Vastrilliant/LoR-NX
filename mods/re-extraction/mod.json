@@ -8,6 +8,15 @@
     "label": "Re-Extraction",
     "note": "Gives you the ability to re-roll Abnormality Pages by pressing R3 or ALT. Original mod by [qzwxecrv’s Steam Workshop](https://steamcommunity.com/workshop/filedetails/?id=2748648361)"
   },
+  "settings": [
+    {
+      "env": "DM_MOD_REEXTRACTION_ADJUSTABLEBAR",
+      "kind": "toggle",
+      "label": "Adjustable emotion bar",
+      "note": "During Abno page selection, drag the emotion bar to adjust which abno pages you get, disables the ALT to reroll behavior.",
+      "default": "0"
+    }
+  ],
   "game": "Library of Ruina 1.0.3",
   "gates": [
     "update_pre",

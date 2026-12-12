@@ -11,6 +11,7 @@
 #include "dm.h"
 #include "dm_input.h"
 #include "hle_mods_gen.h"
+#include <math.h>
 
 void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 
@@ -20,11 +21,19 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_BATTLEOBJMGR_GET_ALIVE_LIST_FACTION 0x2885570u
 #define K_BATTLEUNIT_GET_EMOTIONDETAIL 0x1EEFAA0u  // BattleUnitModel.get_emotionDetail
 #define K_BATTLEEFFECTSOUND_RELEASE 0x1E8B5D0u     // BattleEffectSound.Release
+#define K_INPUT_GET_MOUSE_POSITION 0x3530A20u      // UnityEngine.Input.get_mousePosition
+#define K_INPUT_GET_MOUSE_BUTTON 0x3530660u        // UnityEngine.Input.GetMouseButton
+#define K_TRANSFORM_GET_POSITION 0x19BC6B0u        // UnityEngine.Transform.get_position
+#define K_TRANSFORM_GET_PARENT 0x19BC440u          // UnityEngine.Transform.get_parent
+#define K_CANVAS_GET_SCALE_FACTOR 0x34FEB20u       // UnityEngine.Canvas.get_scaleFactor
+#define K_RECTTRANSFORM_GET_RECT 0x19BA1B0u        // UnityEngine.RectTransform.get_rect
 
 #define FACTION_PLAYER 1                           // Faction: Enemy 0, Player 1
 #define F_LEVELUPUI_LOOP_SOUND 0x130               // LevelUpUI._loopSound (BattleEffectSound): the pick screen's background loop
 #define F_LEVELUPUI_SELECTED_CARD 0x158            // LevelUpUI.selectedCard (bool): a page has been picked
 #define F_LEVELUPUI_IS_EGO 0x159                   // LevelUpUI._isEgo (bool): the EGO pick, not the Abnormality Page pick
+#define F_LEVELUPUI_CANVAS 0x138                   // LevelUpUI._canvas (the pick UI's canvas, for its scale factor)
+#define F_LEVELUPUI_BAR_CONTENT 0x178              // LevelUpUI.rect_BarContent (RectTransform): the emotion bar's content
 #define F_EMOTIONDETAIL_TOTAL_COINS 0x18           // BattleUnitEmotionDetail.totalEmotionCoins (List<EmotionCoin>)
 #define F_COIN_TYPE 0x10                           // EmotionCoin._coinType: Positive 0, Negative 1
 #define F_LIST_ITEMS 0x10
@@ -33,11 +42,14 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define COIN_POSITIVE 0
 #define COIN_NEGATIVE 1
 
+typedef struct { float x, y, z; } dm_vec3_t;    // UnityEngine.Vector3 (an HFA: s0-s2)
+typedef struct { float x, y, w, h; } dm_rect_t;  // UnityEngine.Rect (an HFA: s0-s3)
+
 static uint8_t *s_main;
 static void *s_floor;        // the StageLibraryFloorModel of the last StartPickEmotionCard
 static int s_r3_down;        // the special button (R3, or Alt in Touchscreen Mode) as the last update_pre saw it
 static uint64_t s_rng;
-static int g_hits[2];
+static int g_hits[3];
 static int first_hits(int which) { return g_hits[which]++ < 4; }
 
 // main's image start, so main + RVA is the game function
@@ -66,6 +78,17 @@ static uint32_t rnd(uint32_t n) {   // xorshift64*, seeded from the clock at the
     return (uint32_t)(((s_rng * 0x2545F4914F6CDD1Dull) >> 32) % n);
 }
 
+// How many of a unit's coins are positive: the first ones, the rest negative
+static void set_coin_split(void *coins, int positives) {
+    int count = list_count(coins);
+    if (positives < 0) positives = 0;
+    if (positives > count) positives = count;
+    for (int k = 0; k < count; k++) {
+        void *coin = list_get(coins, k);
+        if (coin) *(int *)((uintptr_t)coin + F_COIN_TYPE) = k < positives ? COIN_POSITIVE : COIN_NEGATIVE;
+    }
+}
+
 // The PC mod's loop: positives = 1 + Random.Next(0, count), the first ones of the list; the rest negative
 static int reroll_coins(void) {
     void *manager = FN(K_BATTLEOBJMGR_GET_INSTANCE, void *, const void *)(NULL);
@@ -79,14 +102,103 @@ static int reroll_coins(void) {
         void *coins = field(detail, F_EMOTIONDETAIL_TOTAL_COINS);
         int count = list_count(coins);
         if (count <= 0) continue;
-        int positives = 1 + (int)rnd((uint32_t)count);
-        for (int k = 0; k < count; k++) {
-            void *coin = list_get(coins, k);
-            if (coin) *(int *)((uintptr_t)coin + F_COIN_TYPE) = k < positives ? COIN_POSITIVE : COIN_NEGATIVE;
-        }
+        set_coin_split(coins, 1 + (int)rnd((uint32_t)count));
         changed++;
     }
     return changed;
+}
+
+// Adjustable emotion bar: while the pick is open, dragging on the emotion bar sets how many of each unit's coins are
+// positive (up: Awakening pages) or negative (down: Breakdown pages), and releasing starts the pick again. It replaces
+// the R3 / Alt re-roll while its sub-setting is on.
+static int s_bar_drag;
+static float s_bar_start_y, s_bar_value;
+
+static int adjustable_bar(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *v = getenv("DM_MOD_REEXTRACTION_ADJUSTABLEBAR");
+        on = v && v[0] == '1';
+        LOG("[mod re-extraction] adjustable emotion bar %s (DM_MOD_REEXTRACTION_ADJUSTABLEBAR=%s)", on ? "on" : "off", v ? v : "unset");
+    }
+    return on;
+}
+
+// The emotion bar track (rect_BarContent's parent) in screen pixels: the rect is in canvas units, scaled by the
+// canvas scale factor, around the transform's world position (screen space on an overlay canvas).
+static int bar_rect(void *ui, float *left, float *bottom, float *right, float *top) {
+    void *canvas = field(ui, F_LEVELUPUI_CANVAS);
+    void *content = field(ui, F_LEVELUPUI_BAR_CONTENT);
+    if (!canvas || !content) return 0;
+    void *track = FN(K_TRANSFORM_GET_PARENT, void *, void *, const void *)(content, NULL);
+    if (!track) return 0;
+    dm_rect_t rc = FN(K_RECTTRANSFORM_GET_RECT, dm_rect_t, void *, const void *)(track, NULL);
+    dm_vec3_t pos = FN(K_TRANSFORM_GET_POSITION, dm_vec3_t, void *, const void *)(track, NULL);
+    float scale = FN(K_CANVAS_GET_SCALE_FACTOR, float, void *, const void *)(canvas, NULL);
+    if (rc.w <= 0.0f || rc.h <= 0.0f || scale <= 0.0f) return 0;
+    *left = pos.x + rc.x * scale;
+    *bottom = pos.y + rc.y * scale;
+    *right = *left + rc.w * scale;
+    *top = *bottom + rc.h * scale;
+    return 1;
+}
+
+static void bar_apply(void *ui, float value) {
+    void *manager = FN(K_BATTLEOBJMGR_GET_INSTANCE, void *, const void *)(NULL);
+    int units = 0;
+    if (manager) {
+        void *list = FN(K_BATTLEOBJMGR_GET_ALIVE_LIST_FACTION, void *, void *, int, const void *)(manager, FACTION_PLAYER, NULL);
+        int n = list_count(list);
+        for (int i = 0; i < n; i++) {
+            void *unit = list_get(list, i);
+            void *detail = unit ? FN(K_BATTLEUNIT_GET_EMOTIONDETAIL, void *, void *, const void *)(unit, NULL) : NULL;
+            void *coins = field(detail, F_EMOTIONDETAIL_TOTAL_COINS);
+            int count = list_count(coins);
+            if (count <= 0) continue;
+            set_coin_split(coins, (int)lroundf((float)count * (0.5f + value * 0.5f)));
+            units++;
+        }
+    }
+    void *loop = field(ui, F_LEVELUPUI_LOOP_SOUND);
+    if (loop) {
+        FN(K_BATTLEEFFECTSOUND_RELEASE, void, void *, const void *)(loop, NULL);
+        *(void **)((uintptr_t)ui + F_LEVELUPUI_LOOP_SOUND) = NULL;
+    }
+    FN(K_STAGELIBFLOOR_START_PICK_EMOTION_CARD, void, void *, const void *)(s_floor, NULL);
+    LOG("[mod re-extraction] bar %.2f: coins of %d unit(s) balanced, pick started again", value, units);
+}
+
+// Once a frame while the pick UI updates: a press inside the emotion bar starts a drag, its vertical travel (half the
+// bar's height = all Awakening or all Breakdown) sets the balance, and the release applies it.
+static void bar_run(uint64_t *r, int p) {
+    (void)p;
+    if (!main_base() || !s_floor) return;
+    void *ui = (void *)r[0];
+    if (!ui) return;
+    if (!(FN(K_LEVELUPUI_GET_ISENABLED, int, void *, const void *)(ui, NULL) & 1)) return;
+    if (field_bool(ui, F_LEVELUPUI_SELECTED_CARD) || field_bool(ui, F_LEVELUPUI_IS_EGO)) return;
+    float left, bottom, right, top;
+    if (!bar_rect(ui, &left, &bottom, &right, &top)) return;
+    dm_vec3_t mouse = FN(K_INPUT_GET_MOUSE_POSITION, dm_vec3_t, const void *)(NULL);
+    int held = FN(K_INPUT_GET_MOUSE_BUTTON, int, int, const void *)(0, NULL) & 1;
+    if (!s_bar_drag) {
+        if (!held || mouse.x < left || mouse.x > right || mouse.y < bottom || mouse.y > top) return;
+        s_bar_drag = 1;
+        s_bar_start_y = mouse.y;
+        s_bar_value = 0.0f;
+        if (first_hits(2)) LOG("[mod re-extraction] bar drag starts at (%.0f,%.0f), bar x %.0f..%.0f y %.0f..%.0f", mouse.x, mouse.y, left, right, bottom, top);
+        return;
+    }
+    float half = (top - bottom) * 0.5f;
+    if (half > 0.0f) {
+        s_bar_value = (mouse.y - s_bar_start_y) / half;
+        if (s_bar_value > 1.0f) s_bar_value = 1.0f;
+        if (s_bar_value < -1.0f) s_bar_value = -1.0f;
+    }
+    if (!held) {
+        s_bar_drag = 0;
+        bar_apply(ui, s_bar_value);
+    }
 }
 
 static void update_run(uint64_t *r, int param) {
@@ -118,9 +230,11 @@ static int mod_enabled(void) {
     return on;
 }
 
-// A frame's work is only the key read: the game's functions run (dm_mod_gate_run) on a new press of the special button alone
+// A frame's work is only the key read: the game's functions run (dm_mod_gate_run) on a new press of the special button alone.
+// With the adjustable emotion bar on, every frame runs the bar drag instead, and the special button re-roll is off.
 static void on_update_pre(uint64_t *r, int p) {
     if (!mod_enabled()) return;
+    if (adjustable_bar()) { dm_mod_gate_run(r, p, bar_run); return; }
     int down = (dm_mod_keys() & dm_mod_special()) != 0;
     int pressed = down && !s_r3_down;
     s_r3_down = down;
