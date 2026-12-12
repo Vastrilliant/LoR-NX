@@ -322,11 +322,20 @@ static double lossy_scale(void *tf, int ax) {
     return fabs(ax ? s.y : s.x);
 }
 
+#define F_OBJECT_CACHEDPTR 0x10
+
+// A Unity object is gone once its native pointer is cleared, and a new object can be allocated at the same address:
+// a record found for a dead object is not that object's.
+static int obj_live(void *o) { return o && *(const uint64_t *)((const uint8_t *)o + F_OBJECT_CACHEDPTR) != 0; }
+
 static rec_t *rec_find(void *obj) {
     uint32_t h = (uint32_t)(((uintptr_t)obj >> 4) * 2654435761u);
     for (uint32_t i = 0; i < K_REC_CAP; i++) {
         rec_t *r = &s_rec[(h + i) % K_REC_CAP];
-        if (r->obj == obj) return r;
+        if (r->obj == obj) {
+            if (!obj_live(obj)) { memset(r, 0, sizeof *r); r->obj = obj; }   // the address was reused: start over
+            return r;
+        }
         if (!r->obj) return NULL;
     }
     return NULL;
@@ -336,7 +345,10 @@ static rec_t *rec_get(void *obj) {
     uint32_t h = (uint32_t)(((uintptr_t)obj >> 4) * 2654435761u);
     for (uint32_t i = 0; i < K_REC_CAP; i++) {
         rec_t *r = &s_rec[(h + i) % K_REC_CAP];
-        if (r->obj == obj) return r;
+        if (r->obj == obj) {
+            if (!obj_live(obj)) { memset(r, 0, sizeof *r); r->obj = obj; }
+            return r;
+        }
         if (!r->obj) {
             if (s_rec_n >= K_REC_CAP - K_REC_CAP / 8) return NULL;
             r->obj = obj;
