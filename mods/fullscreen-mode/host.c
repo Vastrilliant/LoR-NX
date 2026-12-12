@@ -1657,6 +1657,7 @@ static void sweep_ui(void) {
         float want = aspect >= ref_aspect ? 1.0f : 0.0f;
         int mm = *(int *)(p + F_SCALER_MATCH_MODE);
         float match = *(float *)(p + F_SCALER_MATCH);
+        int scaler_changed = 0;
         if (mm != MATCH_WIDTH_OR_HEIGHT || !near(match, want)) {
             if (log_ok()) {
                 char name[64];
@@ -1667,7 +1668,11 @@ static void sweep_ui(void) {
             *(int *)(p + F_SCALER_MATCH_MODE) = MATCH_WIDTH_OR_HEIGHT;
             *(float *)(p + F_SCALER_MATCH) = want;
             matched++;
+            scaler_changed = 1;
         }
+        // Unity resizes the canvas from the scaler on its next update: laying it out now would place every element
+        // against the old size and shift it again a few frames later. The next sweep lays it out at the settled size.
+        if (scaler_changed) continue;
         int was_starved = g_starved;
         if (level >= 2 && layout_canvas(sc, go, ref, aspect)) laid++;
         if (g_starved && !was_starved && starved_at < 0) starved_at = i;
