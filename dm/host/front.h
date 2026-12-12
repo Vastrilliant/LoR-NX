@@ -90,6 +90,7 @@ void dm_set_game_image_header(const void *mh);
 typedef struct { uint32_t id; float x, y; } dm_touch;
 void dm_touch_set(const dm_touch *t, int n);
 void dm_touch_script(const dm_touch *t, int n);   // scripted touches (DM_KEYS, DM_CTL; hle_hid.c): as dm_touch_set, but never recorded by DM_REC
+int dm_touch_get(dm_touch *out, int max);          // the fingers down now, in the same normalized coordinates (origin top left), for a mod that drives its own touch UI; returns the count
 
 // Touchscreen Mode's virtual mouse and keyboard keys (implemented by the host's hle_touch.c; called by the iOS front end's touchpad and keyboard keys, from the main thread).
 // With DM_TOUCHSCREEN=1 the game's nn::hid mouse and keyboard read these as a connected mouse and keyboard (hle_hid.c); otherwise they stay "not connected".

@@ -46,6 +46,15 @@ void dm_touch_set(const dm_touch *t, int n) {
     void (*o)(const dm_touch *, int) = atomic_load_explicit(&dm_touch_observer, memory_order_relaxed); if (o) o(t, n);
 }
 void dm_touch_script(const dm_touch *t, int n) { touch_apply(t, n); }
+// The fingers down now, normalized as the front end gave them, for a mod that drives its own touch UI (the gesture view counts a finger pressed since the last sample)
+int dm_touch_get(dm_touch *out, int max) {
+    pthread_mutex_lock(&g_tl);
+    int n = 0;
+    for (int id = 0; id < 16 && n < max; id++)
+        if (g_gf[id].down || g_gf[id].pend) { out[n].id = (uint32_t)id; out[n].x = g_gf[id].x; out[n].y = g_gf[id].y; n++; }
+    pthread_mutex_unlock(&g_tl);
+    return n;
+}
 
 static int32_t clampi(float v, int hi) { int32_t r = (int32_t)(v * (float)(hi + 1)); return r < 0 ? 0 : r > hi ? hi : r; }
 // Fill one TouchScreenState<max> (out is 0x10 + 0x28 · max bytes; max 1–16); now_ns is used for delta_time. Returns the number of touch points written.

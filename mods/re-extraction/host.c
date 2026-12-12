@@ -43,7 +43,19 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define COIN_NEGATIVE 1
 
 typedef struct { float x, y, z; } dm_vec3_t;    // UnityEngine.Vector3 (an HFA: s0-s2)
+typedef struct { float x, y; } dm_vec2_t;       // UnityEngine.Vector2 (an HFA: s0-s1)
 typedef struct { float x, y, w, h; } dm_rect_t;  // UnityEngine.Rect (an HFA: s0-s3)
+typedef struct { uint32_t id; float x, y; } dm_touch_t;   // front.h dm_touch: normalized [0,1), origin top left
+int dm_touchscreen_mode(void);
+int dm_touch_get(dm_touch_t *out, int max);
+#define K_TMP_SET_TEXT 0x20690D0u                 // TMPro.TMP_Text.set_text
+#define K_INT_TO_STRING 0x2CEB9B0u                 // System.Int32.ToString (its this is a pointer to the value)
+#define K_RECT_SET_ANCHORED_POSITION 0x19BA690u    // UnityEngine.RectTransform.set_anchoredPosition
+#define K_SCREEN_GET_WIDTH 0x17F6530u              // UnityEngine.Screen.get_width
+#define K_SCREEN_GET_HEIGHT 0x17F6570u             // UnityEngine.Screen.get_height
+#define F_LEVELUPUI_POS_TEXT 0x180
+#define F_LEVELUPUI_NEG_TEXT 0x188
+#define F_LEVELUPUI_BAR_TRAVEL 400.0f              // the bar content's y = (0.5 - positive ratio) * 400, as LevelUpUI lays it out
 
 static uint8_t *s_main;
 static void *s_floor;        // the StageLibraryFloorModel of the last StartPickEmotionCard
@@ -118,8 +130,9 @@ static int adjustable_bar(void) {
     static int on = -1;
     if (on < 0) {
         const char *v = getenv("DM_MOD_REEXTRACTION_ADJUSTABLEBAR");
-        on = v && v[0] == '1';
-        LOG("[mod re-extraction] adjustable emotion bar %s (DM_MOD_REEXTRACTION_ADJUSTABLEBAR=%s)", on ? "on" : "off", v ? v : "unset");
+        int want = v && v[0] == '1';
+        on = want && dm_touchscreen_mode();
+        LOG("[mod re-extraction] adjustable emotion bar %s (setting %s, touchscreen %s)", on ? "on" : "off", want ? "on" : "off", dm_touchscreen_mode() ? "on" : "off");
     }
     return on;
 }
@@ -168,8 +181,45 @@ static void bar_apply(void *ui, float value) {
     LOG("[mod re-extraction] bar %.2f: coins of %d unit(s) balanced, pick started again", value, units);
 }
 
+// System.Int32.ToString makes the managed string (its this is the address of the value), so nothing is formatted here
+static void set_label(void *text, int value) {
+    if (!text) return;
+    void *str = FN(K_INT_TO_STRING, void *, void *, const void *)(&value, NULL);
+    if (str) FN(K_TMP_SET_TEXT, void, void *, void *, const void *)(text, str, NULL);
+}
+
+// The bar as the drag has it now: the content's y from the positive ratio (as LevelUpUI lays it out) and both numbers
+static void bar_show(void *ui, float value) {
+    float ratio = 0.5f + value * 0.5f;
+    void *content = field(ui, F_LEVELUPUI_BAR_CONTENT);
+    if (content) {
+        dm_vec2_t pos = { 0.0f, (0.5f - ratio) * F_LEVELUPUI_BAR_TRAVEL };
+        FN(K_RECT_SET_ANCHORED_POSITION, void, void *, dm_vec2_t, const void *)(content, pos, NULL);
+    }
+    int pct = (int)lroundf(ratio * 100.0f);
+    set_label(field(ui, F_LEVELUPUI_POS_TEXT), pct);
+    set_label(field(ui, F_LEVELUPUI_NEG_TEXT), 100 - pct);
+}
+
+// The pointer and whether it is held: the first finger while a touch is down (normalized, converted to screen pixels),
+// else the mouse.
+static int pointer(float *x, float *y) {
+    dm_touch_t t[4];
+    int n = dm_touch_get(t, 4);
+    if (n > 0) {
+        float w = FN(K_SCREEN_GET_WIDTH, int, const void *)(NULL);
+        float h = FN(K_SCREEN_GET_HEIGHT, int, const void *)(NULL);
+        *x = t[0].x * w;
+        *y = (1.0f - t[0].y) * h;   // a touch comes from the top, the screen's y from the bottom
+        return 1;
+    }
+    dm_vec3_t mouse = FN(K_INPUT_GET_MOUSE_POSITION, dm_vec3_t, const void *)(NULL);
+    *x = mouse.x; *y = mouse.y;
+    return FN(K_INPUT_GET_MOUSE_BUTTON, int, int, const void *)(0, NULL) & 1;
+}
+
 // Once a frame while the pick UI updates: a press inside the emotion bar starts a drag, its vertical travel (half the
-// bar's height = all Awakening or all Breakdown) sets the balance, and the release applies it.
+// bar's height = all Awakening or all Breakdown) sets the balance shown on the bar, and the release applies it.
 static void bar_run(uint64_t *r, int p) {
     (void)p;
     if (!main_base() || !s_floor) return;
@@ -179,22 +229,23 @@ static void bar_run(uint64_t *r, int p) {
     if (field_bool(ui, F_LEVELUPUI_SELECTED_CARD) || field_bool(ui, F_LEVELUPUI_IS_EGO)) return;
     float left, bottom, right, top;
     if (!bar_rect(ui, &left, &bottom, &right, &top)) return;
-    dm_vec3_t mouse = FN(K_INPUT_GET_MOUSE_POSITION, dm_vec3_t, const void *)(NULL);
-    int held = FN(K_INPUT_GET_MOUSE_BUTTON, int, int, const void *)(0, NULL) & 1;
+    float x, y;
+    int held = pointer(&x, &y);
     if (!s_bar_drag) {
-        if (!held || mouse.x < left || mouse.x > right || mouse.y < bottom || mouse.y > top) return;
+        if (!held || x < left || x > right || y < bottom || y > top) return;
         s_bar_drag = 1;
-        s_bar_start_y = mouse.y;
+        s_bar_start_y = y;
         s_bar_value = 0.0f;
-        if (first_hits(2)) LOG("[mod re-extraction] bar drag starts at (%.0f,%.0f), bar x %.0f..%.0f y %.0f..%.0f", mouse.x, mouse.y, left, right, bottom, top);
+        if (first_hits(2)) LOG("[mod re-extraction] bar drag starts at (%.0f,%.0f), bar x %.0f..%.0f y %.0f..%.0f", x, y, left, right, bottom, top);
         return;
     }
     float half = (top - bottom) * 0.5f;
     if (half > 0.0f) {
-        s_bar_value = (mouse.y - s_bar_start_y) / half;
+        s_bar_value = (y - s_bar_start_y) / half;
         if (s_bar_value > 1.0f) s_bar_value = 1.0f;
         if (s_bar_value < -1.0f) s_bar_value = -1.0f;
     }
+    bar_show(ui, s_bar_value);
     if (!held) {
         s_bar_drag = 0;
         bar_apply(ui, s_bar_value);
