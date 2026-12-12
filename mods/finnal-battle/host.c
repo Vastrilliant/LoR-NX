@@ -694,9 +694,8 @@ static void add_card(void *passive, int id) {
     FN(K_PASSIVE_CRYING_ADD_CARD, void, void *, int, const void *)(passive, id, NULL);
 }
 
-static void on_crying_cards(uint64_t *r, int p) {
+static void crying_cards_run(uint64_t *r, int p) {
     (void)p;
-    if (!finnal_stage_active()) return;
     void *passive = (void *)r[19];
     void *unit = field(passive, F_PASSIVE_OWNER);
     int id = unit_id(unit);
@@ -725,6 +724,11 @@ static void on_crying_cards(uint64_t *r, int p) {
         add_card(passive, 508005);
     }
     LOG("[mod finnal-battle] crying children %d: Finnal card set", id);
+}
+
+static void on_crying_cards(uint64_t *r, int p) {
+    if (!finnal_stage_active()) return;
+    dm_mod_gate_run(r, p, crying_cards_run);
 }
 
 // Enemies past the fifth share index 0's FormationPosition, so each needs its own copy before PosShuffle can move it.
@@ -958,18 +962,22 @@ static void on_manager_created(uint64_t *r, int p) {
     LOG("[mod finnal-battle] stage manager %p created for UltimaAgain", s_mgr);
 }
 
+static void wave_start_run(uint64_t *r, int p) {
+    (void)r; (void)p;
+    floors_setup();
+}
+
 static void on_wave_start(uint64_t *r, int p) {
-    (void)p;
     if (!s_mgr || (void *)r[0] != s_mgr) return;
     s_phase = 0;
     s_finished = 0;
     s_angela = 0;
     s_last_phase = 0;
     s_crying_taken = 0;
-    floors_setup();
     LOG("[mod finnal-battle] battle start: ChildImmobilizeNerf=%d ScatterMode=%d PlutoOff=%d DiceSpeedUp=%d HeadMode=%d XiaoNullStart=%d XiaoNullCooldown=%d",
         setting("DM_MOD_FINNAL_CHILDNERF", 0), setting("DM_MOD_FINNAL_SCATTER", 0), setting("DM_MOD_FINNAL_PLUTOOFF", 0), setting("DM_MOD_FINNAL_DICESPEEDUP", 1),
         setting("DM_MOD_FINNAL_HEADMODE", 0), setting("DM_MOD_FINNAL_XIAONULLSTART", 0), setting("DM_MOD_FINNAL_XIAONULLCOOLDOWN", 1));
+    dm_mod_gate_run(r, p, wave_start_run);
 }
 
 static void on_round_end_last(uint64_t *r, int p) {
@@ -992,13 +1000,17 @@ static void on_emotion_coin_slot(uint64_t *r, int enemy) {
 
 // Dice Speed Up: the PC mod's Harmony postfix on RencounterManager.StartRencounter (SetNodelay(true)). The gate sits
 // right after StartRencounter overwrites _bNoDelay, and only in the Finnal stage, which StageController still names.
-static void on_rencounter_start(uint64_t *r, int p) {
+static void rencounter_start_run(uint64_t *r, int p) {
     (void)p;
+    FN(K_RENCOUNTER_SET_NODELAY, void, void *, int, const void *)((void *)r[19], 1, NULL);
+}
+
+static void on_rencounter_start(uint64_t *r, int p) {
     if (!s_mgr || !main_base()) return;
     if (!setting("DM_MOD_FINNAL_DICESPEEDUP", 1)) return;
     void *stage = singleton(K_STAGECONTROLLER_INSTANCE_SLOT);
     if (!stage || field(stage, F_STAGE_ENEMY_MANAGER) != s_mgr) return;
-    FN(K_RENCOUNTER_SET_NODELAY, void, void *, int, const void *)((void *)r[19], 1, NULL);
+    dm_mod_gate_run(r, p, rencounter_start_run);
 }
 
 // Xiao's powernull (PassiveAbility_150238): the vanilla countdown already does the work, so the settings only replace
@@ -1018,13 +1030,17 @@ static void on_head_regen(uint64_t *r, int p) {
 }
 
 // The Head's and Claw's wave start sets the owner's HP back to its maximum (the vanilla method's own tail call only
-// turns the stat numbers off): param 0 is the Head, 1 the Claw, x19 = the passive.
-static void on_head_wave(uint64_t *r, int p) {
+// turns the stat numbers off): x19 = the passive.
+static void head_wave_run(uint64_t *r, int p) {
     (void)p;
-    if (!finnal_stage_active()) return;
     void *owner = field((void *)r[19], F_PASSIVE_OWNER);
     if (!owner) return;
     FN(K_UNIT_SET_HP, void, void *, int, const void *)(owner, FN(K_UNIT_GET_MAX_HP, int, void *, const void *)(owner, NULL), NULL);
+}
+
+static void on_head_wave(uint64_t *r, int p) {
+    if (!finnal_stage_active()) return;
+    dm_mod_gate_run(r, p, head_wave_run);
 }
 
 // The map override passives' Finnal versions empty the write that shifts the wave's emotion total bonus
@@ -1091,10 +1107,14 @@ static void phase_map_check(int phase) {
     LOG("[mod finnal-battle] phase %d map %d", phase, map);
 }
 
-static void on_round_start(uint64_t *r, int p) {
-    (void)p;
-    if (!s_mgr || (void *)r[0] != s_mgr) return;
+static void round_start_run(uint64_t *r, int p) {
+    (void)r; (void)p;
     phase_map_check(s_phase);
+}
+
+static void on_round_start(uint64_t *r, int p) {
+    if (!s_mgr || (void *)r[0] != s_mgr) return;
+    dm_mod_gate_run(r, p, round_start_run);
 }
 
 __attribute__((constructor)) static void mod_finnal_battle_attach(void) {
