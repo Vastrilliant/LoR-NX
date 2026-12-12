@@ -399,6 +399,9 @@ static void rec_sync(rec_t *r, const float *ca, const float *co) {
         memcpy(r->aa, ca, sizeof r->aa); memcpy(r->ao, co, sizeof r->ao);
         return;
     }
+    // Once the mod has placed an element its original stays: the game's later writes are relative to the placed
+    // layout, and taking them as the new original made the layout drift a little more on every visit.
+    if (r->keep) return;
     if (!same4(ca, r->aa, 1e-5f)) { rec_rebase_log(r, "anchors", r->oa, ca); memcpy(r->oa, ca, sizeof r->oa); }
     if (!same4(co, r->ao, 1e-3f)) { rec_rebase_log(r, "offsets", r->oo, co); memcpy(r->oo, co, sizeof r->oo); }
 }
