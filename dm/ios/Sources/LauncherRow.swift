@@ -170,21 +170,26 @@ struct ModSettingsPage: View {
 
     @ViewBuilder private var infoPanel: some View {
         if mod.info != nil || mod.warning != nil {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array((mod.info ?? "").components(separatedBy: "\n").filter { !$0.isEmpty }.enumerated()), id: \.offset) { item in Text(item.element) }
-                if let warning = mod.warning { Text(warning).foregroundStyle(.red) }
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array((mod.info ?? "").components(separatedBy: "\n").filter { !$0.isEmpty }.enumerated()), id: \.offset) { item in
+                    Text(item.element).fixedSize(horizontal: false, vertical: true)
+                }
+                if let warning = mod.warning {
+                    Text(warning).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .font(.custom("Menlo", size: 12))
+            .font(.custom("Menlo", size: 15))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 4)
-            .listRowBackground(Color(.secondarySystemGroupedBackground))
+            .padding(.vertical, 6)
         }
     }
 
     var body: some View {
         List {
+            if mod.info != nil || mod.warning != nil {
+                Section { infoPanel }   // its own section, above the settings, so it stands apart
+            }
             Section {
-                infoPanel
                 ForEach(m.modSettings(of: mod)) { SettingRow(s: $0, m: m) }
             } footer: {
                 if !on { Text("\(mod.label) is off. These settings apply once you turn it on.") }
