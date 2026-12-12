@@ -393,18 +393,16 @@ static void rec_rebase_log(rec_t *r, const char *what, const float *old, const f
         old[0], old[1], old[2], old[3], now[0], now[1], now[2], now[3]);
 }
 
-static void rec_sync(rec_t *r, const float *ca, const float *co) {
+static int rec_sync(rec_t *r, const float *ca, const float *co) {   // 1 the first time the element is seen
     if (!r->seen) {
         r->seen = 1;
         memcpy(r->oa, ca, sizeof r->oa); memcpy(r->oo, co, sizeof r->oo);
         memcpy(r->aa, ca, sizeof r->aa); memcpy(r->ao, co, sizeof r->ao);
-        return;
+        return 1;
     }
-    // Once the mod has placed an element its original stays: the game's later writes are relative to the placed
-    // layout, and taking them as the new original made the layout drift a little more on every visit.
-    if (r->keep) return;
     if (!same4(ca, r->aa, 1e-5f)) { rec_rebase_log(r, "anchors", r->oa, ca); memcpy(r->oa, ca, sizeof r->oa); }
     if (!same4(co, r->ao, 1e-3f)) { rec_rebase_log(r, "offsets", r->oo, co); memcpy(r->oo, co, sizeof r->oo); }
+    return 0;
 }
 
 static void calc_set(rec_t *r, int calc, int act, double x0, double x1, double y0, double y1) {
@@ -428,8 +426,9 @@ static int classify(double d0, double d1, const cv_t *cv, int art, double *t0, d
             *t1 = wc / 2.0 + (d1 - mid) * f;
             return ACT_COVER;
         }
-        *t0 = 0.0;
-        *t1 = wc;
+        *t0 = ml;
+        *t1 = wc - mr;   // a design that bleeds past the reference keeps its overhang instead of being clamped to the screen
+        if (*t1 < *t0) *t1 = *t0;
         return ACT_STRETCH;
     }
     if (ml <= K_STRETCH_MARGIN * dw && mr <= K_STRETCH_MARGIN * dw) {
@@ -1302,7 +1301,9 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
         if (!full_logged++) LOG("[mod fullscreen-mode] element table full (%d), new elements are left alone", K_REC_CAP);
         return;
     }
-    rec_sync(r, ca, co);
+    // The first sight of an element is often a transient (a clone not yet laid out by the game): only observe it this
+    // sweep and place it on the next one, with the layout it settles at.
+    if (rec_sync(r, ca, co)) return;
     r->calc = 0;
     ov_t *ov = NULL;
     int anc = 0, scoped = 0;
