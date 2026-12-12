@@ -1,0 +1,28 @@
+{
+  "id": "deterministic-onrush",
+  "title": "Deterministic Onrush (Library of Ruina)",
+  "description": "Port of a QoL fix for Gebura / The Red Mist's Onrush page (card 607007, script kali): when the page is reused after a stagger or a kill, DiceCardSelfAbility_kali.OnEndBattle picks a random alive opponent. The host gate right after that pick chooses the enemy with the lowest HP or break gauge instead, whichever is lower (a staggered enemy counts 0).",
+  "launcher": {
+    "env": "DM_MOD_DETERMINISTICONRUSH",
+    "category": "Quality of Life",
+    "label": "Deterministic Onrush",
+    "order": 140,
+    "note": "Gebura’s Onrush combat page will always target the enemy with the lowest HP / Stagger threshold on the field."
+  },
+  "game": "Library of Ruina 1.0.3",
+  "gates": [
+    "target"
+  ],
+  "host": "host.c",
+  "obs": {
+    "_comment": "main build ID (first 16 bytes of the module ID, 32 hex digits) -> rows {gate, offset, word, reason}; word = the 4 bytes at offset read as a little-endian u32.",
+    "aeea627ddbd1214764dfef5f965e94a2": [
+      {
+        "gate": "target",
+        "offset": "0x1b54860",
+        "word": "aa0003f4",
+        "reason": "DiceCardSelfAbility_kali.OnEndBattle, right after RandomUtil.SelectOne picked the reuse target (mov x20, x0; x0 = the pick, x20 = the alive opponent list): the host writes the lowest HP / break enemy into x0"
+      }
+    ]
+  }
+}
