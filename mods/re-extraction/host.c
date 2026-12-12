@@ -139,15 +139,22 @@ static int adjustable_bar(void) {
 
 // The emotion bar track (rect_BarContent's parent) in screen pixels: the rect is in canvas units, scaled by the
 // canvas scale factor, around the transform's world position (screen space on an overlay canvas).
-static int bar_rect(void *ui, float *left, float *bottom, float *right, float *top) {
+static int bar_rect(void *ui, float *left, float *bottom, float *right, float *top, int log) {
     void *canvas = field(ui, F_LEVELUPUI_CANVAS);
     void *content = field(ui, F_LEVELUPUI_BAR_CONTENT);
-    if (!canvas || !content) return 0;
+    if (!canvas || !content) {
+        if (log) LOG("[mod re-extraction] bar: canvas %p content %p", canvas, content);
+        return 0;
+    }
     void *track = FN(K_TRANSFORM_GET_PARENT, void *, void *, const void *)(content, NULL);
-    if (!track) return 0;
+    if (!track) {
+        if (log) LOG("[mod re-extraction] bar: content %p has no parent", content);
+        return 0;
+    }
     dm_rect_t rc = FN(K_RECTTRANSFORM_GET_RECT, dm_rect_t, void *, const void *)(track, NULL);
     dm_vec3_t pos = FN(K_TRANSFORM_GET_POSITION, dm_vec3_t, void *, const void *)(track, NULL);
     float scale = FN(K_CANVAS_GET_SCALE_FACTOR, float, void *, const void *)(canvas, NULL);
+    if (log) LOG("[mod re-extraction] bar: track %p rect (%.1f,%.1f,%.1f,%.1f) pos (%.1f,%.1f) scale %.2f", track, rc.x, rc.y, rc.w, rc.h, pos.x, pos.y, scale);
     if (rc.w <= 0.0f || rc.h <= 0.0f || scale <= 0.0f) return 0;
     *left = pos.x + rc.x * scale;
     *bottom = pos.y + rc.y * scale;
@@ -203,9 +210,10 @@ static void bar_show(void *ui, float value) {
 
 // The pointer and whether it is held: the first finger while a touch is down (normalized, converted to screen pixels),
 // else the mouse.
-static int pointer(float *x, float *y) {
+static int pointer(float *x, float *y, int *touches) {
     dm_touch_t t[4];
     int n = dm_touch_get(t, 4);
+    if (touches) *touches = n;
     if (n > 0) {
         float w = FN(K_SCREEN_GET_WIDTH, int, const void *)(NULL);
         float h = FN(K_SCREEN_GET_HEIGHT, int, const void *)(NULL);
@@ -227,16 +235,22 @@ static void bar_run(uint64_t *r, int p) {
     if (!ui) return;
     if (!(FN(K_LEVELUPUI_GET_ISENABLED, int, void *, const void *)(ui, NULL) & 1)) return;
     if (field_bool(ui, F_LEVELUPUI_SELECTED_CARD) || field_bool(ui, F_LEVELUPUI_IS_EGO)) return;
+    static int frames, probes;
+    frames++;
+    int probe = probes < 40 && (frames < 5 || frames % 30 == 0);
     float left, bottom, right, top;
-    if (!bar_rect(ui, &left, &bottom, &right, &top)) return;
+    int rect_ok = bar_rect(ui, &left, &bottom, &right, &top, probe);
     float x, y;
-    int held = pointer(&x, &y);
+    int touches = 0;
+    int held = pointer(&x, &y, &touches);
+    if (probe) { LOG("[mod re-extraction] bar probe %d: rect ok %d %.0f..%.0f %.0f..%.0f pointer (%.0f,%.0f) held %d touches %d", probes, rect_ok, left, right, bottom, top, x, y, held, touches); probes++; }
+    if (!rect_ok) return;
     if (!s_bar_drag) {
         if (!held || x < left || x > right || y < bottom || y > top) return;
         s_bar_drag = 1;
         s_bar_start_y = y;
         s_bar_value = 0.0f;
-        if (first_hits(2)) LOG("[mod re-extraction] bar drag starts at (%.0f,%.0f), bar x %.0f..%.0f y %.0f..%.0f", x, y, left, right, bottom, top);
+        LOG("[mod re-extraction] bar drag starts at (%.0f,%.0f), bar x %.0f..%.0f y %.0f..%.0f", x, y, left, right, bottom, top);
         return;
     }
     float half = (top - bottom) * 0.5f;
