@@ -180,6 +180,7 @@ static const char *const k_act_name[ACT_COUNT] = {"outside the design area, only
 
 static uint8_t *s_main;
 static int g_state, g_frame, g_next_check = K_WARMUP_FRAMES, g_attempts, g_applied, g_next_ui, g_type_tries, g_log_lines, g_ui_level = -1;
+static int s_resweep_at = -1;   // the canvas whose scaler changed last: the next sweep starts there
 static int g_sweep, g_start, g_starved, g_skip_inactive, s_noted_n;
 static void *s_noted[K_NOTE_CAP];
 static void *g_scaler_type, *g_layout_type, *g_scroll_type, *s_rt_klass;
@@ -1621,7 +1622,6 @@ static int layout_canvas(void *sc, void *go, const float *ref, double aspect) {
 }
 
 static void sweep_ui(void) {
-    g_next_ui = g_frame + ui_every();
     int level = ui_level();
     if (level < 1 || !resolve_types()) return;
     int sw = FN(K_SCREEN_GET_WIDTH, int, const void *)(NULL), sh = FN(K_SCREEN_GET_HEIGHT, int, const void *)(NULL);
@@ -1637,6 +1637,13 @@ static void sweep_ui(void) {
     g_starved = 0;
     memset(g_act, 0, sizeof g_act);
     int start = n ? g_start % (int)n : 0;
+    // A canvas whose scaler was just changed is resized by Unity right after: sweep again at it soon, not at the
+    // scheduled time, so its elements are laid out at the settled size instead of staying placed for the old one.
+    if (s_resweep_at >= 0 && n) {
+        start = s_resweep_at % (int)n;
+        g_skip_inactive = 0;
+        s_resweep_at = -1;
+    }
     for (uint64_t k = 0; k < n; k++) {
         int i = (int)((start + k) % n);
         void *sc = *(void *const *)((uintptr_t)arr + F_ARRAY_DATA + 8 * (uint64_t)i);
@@ -1672,6 +1679,7 @@ static void sweep_ui(void) {
             *(float *)(p + F_SCALER_MATCH) = want;
             matched++;
             scaler_changed = 1;
+            if (s_resweep_at < 0) s_resweep_at = i;
         }
         // Unity resizes the canvas from the scaler on its next update: laying it out now would place every element
         // against the old size and shift it again a few frames later. The next sweep lays it out at the settled size.
@@ -1687,6 +1695,8 @@ static void sweep_ui(void) {
     static int logged;
     if ((matched || g_changed) && logged++ < 40)
         LOG("[mod fullscreen-mode] frame %d: %d of %d canvas scalers set to match, %d canvases laid out (screen %dx%d): %d elements adjusted of %d seen (%d left, %d right, %d centred, %d stretched, %d expanded, %d containers passed, %d left alone)", g_frame, matched, scalers, laid, sw, sh, g_changed, g_act[ACT_LEFT] + g_act[ACT_RIGHT] + g_act[ACT_CENTER] + g_act[ACT_STRETCH] + g_act[ACT_COVER] + g_act[ACT_THRU] + g_act[ACT_SKIP] + g_act[ACT_SCALED], g_act[ACT_LEFT], g_act[ACT_RIGHT], g_act[ACT_CENTER], g_act[ACT_STRETCH], g_act[ACT_COVER], g_act[ACT_THRU], g_act[ACT_SKIP] + g_act[ACT_SCALED]);
+    // A scaler change needs its canvases laid out again once Unity has resized them: two frames later, not a whole interval
+    g_next_ui = g_frame + (matched ? 2 : ui_every());
 }
 
 __attribute__((weak)) void front_layout_panel(int show) { (void)show; }
