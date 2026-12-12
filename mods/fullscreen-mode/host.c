@@ -1477,18 +1477,32 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
     if (watching_depth >= 0 && depth <= watching_depth) watching_depth = -1;
     if (watch && watch[0] && watch_lines < 300) {
         char name[48] = {0};
-        int match = 0;
+        int match = 0, from_name = 0;
         if (watching_depth >= 0) match = 1;
         else {
             ascii_name(tf, name, sizeof name);
             match = strstr(name, watch) != NULL;
-            if (match) { watching_depth = depth; }   // its subtree follows, until the walk leaves this depth
+            if (match) { watching_depth = depth; from_name = 1; }   // its subtree follows, until the walk leaves this depth
         }
         if (match) {
             if (!name[0]) ascii_name(tf, name, sizeof name);
             watch_lines++;
             LOG("[mod fullscreen-mode] WATCH %*s\"%s\" design %.0f..%.0f actual %.0f..%.0f target %.0f..%.0f act %s", depth * 2, "", name,
                 d0, d1, a0, a1, t0, t1, k_act_name[act]);
+            // A child's check is local to its parent: an ancestor placed wrong keeps every descendant at its own
+            // target while the group is displaced. Log the chain (position and scale) for the named element.
+            if (from_name && watch_lines < 250) {
+                void *up_tf = FN(K_TRANSFORM_GET_PARENT, void *, void *, const void *)(tf, NULL);
+                for (int up = 1; up_tf && up <= 6; up++) {
+                    vec3 wp = FN(K_TRANSFORM_GET_POSITION, vec3, void *, const void *)(up_tf, NULL);
+                    vec3 ls = FN(K_TRANSFORM_GET_LOSSY_SCALE, vec3, void *, const void *)(up_tf, NULL);
+                    char pname[48];
+                    ascii_name(up_tf, pname, sizeof pname);
+                    watch_lines++;
+                    LOG("[mod fullscreen-mode] WATCH^%d \"%s\" pos %.1f,%.1f scale %.2f", up, pname, wp.x, wp.y, ls.x);
+                    up_tf = FN(K_TRANSFORM_GET_PARENT, void *, void *, const void *)(up_tf, NULL);
+                }
+            }
         }
     }
     double was0 = a0, was1 = a1;
