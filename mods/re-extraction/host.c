@@ -261,7 +261,9 @@ static void bar_run(uint64_t *r, int p) {
     }
     float half = (top - bottom) * 0.5f;
     if (half > 0.0f) {
-        s_bar_value = (y - s_bar_start_y) / half;
+        // the game draws the bar content at (0.5 - positive ratio) * 400, so a positive ratio is lower on screen:
+        // the drag is taken the same way (down = more Awakening) for the bar to follow the finger
+        s_bar_value = (s_bar_start_y - y) / half;
         if (s_bar_value > 1.0f) s_bar_value = 1.0f;
         if (s_bar_value < -1.0f) s_bar_value = -1.0f;
     }
