@@ -57,6 +57,7 @@ int dm_touch_get(dm_touch_t *out, int max);
 #define F_LEVELUPUI_POS_TEXT 0x180
 #define F_LEVELUPUI_NEG_TEXT 0x188
 #define F_LEVELUPUI_BAR_TRAVEL 400.0f              // the bar content's y = (0.5 - positive ratio) * 400, as LevelUpUI lays it out
+#define BAR_HIT_MARGIN 70.0f                      // screen pixels a press may miss the thin bar track by (a fingertip is ~40-60 wide)
 
 static uint8_t *s_main;
 static void *s_floor;        // the StageLibraryFloorModel of the last StartPickEmotionCard
@@ -250,7 +251,8 @@ static void bar_run(uint64_t *r, int p) {
     if (probe) { LOG("[mod re-extraction] bar probe %d: rect ok %d %.0f..%.0f %.0f..%.0f pointer (%.0f,%.0f) held %d touches %d", probes, rect_ok, left, right, bottom, top, x, y, held, touches); probes++; }
     if (!rect_ok) return;
     if (!s_bar_drag) {
-        if (!held || x < left || x > right || y < bottom || y > top) return;
+        // a finger is much wider than the bar's thin track: accept a press around it
+        if (!held || x < left - BAR_HIT_MARGIN || x > right + BAR_HIT_MARGIN || y < bottom - BAR_HIT_MARGIN || y > top + BAR_HIT_MARGIN) return;
         s_bar_drag = 1;
         s_bar_start_y = y;
         s_bar_value = 0.0f;
