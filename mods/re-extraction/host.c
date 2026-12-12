@@ -23,9 +23,10 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_BATTLEEFFECTSOUND_RELEASE 0x1E8B5D0u     // BattleEffectSound.Release
 #define K_INPUT_GET_MOUSE_POSITION 0x3530A20u      // UnityEngine.Input.get_mousePosition
 #define K_INPUT_GET_MOUSE_BUTTON 0x3530660u        // UnityEngine.Input.GetMouseButton
-#define K_TRANSFORM_GET_POSITION 0x19BC6B0u        // UnityEngine.Transform.get_position
 #define K_TRANSFORM_GET_PARENT 0x19BC440u          // UnityEngine.Transform.get_parent
-#define K_CANVAS_GET_SCALE_FACTOR 0x34FEB20u       // UnityEngine.Canvas.get_scaleFactor
+#define K_TRANSFORM_TRANSFORM_POINT 0x19BF340u     // UnityEngine.Transform.TransformPoint
+#define K_CANVAS_GET_WORLD_CAMERA 0x34FF780u       // UnityEngine.Canvas.get_worldCamera
+#define K_WORLD_TO_SCREEN 0x34FDEE0u               // UnityEngine.RectTransformUtility.WorldToScreenPoint
 #define K_RECTTRANSFORM_GET_RECT 0x19BA1B0u        // UnityEngine.RectTransform.get_rect
 
 #define FACTION_PLAYER 1                           // Faction: Enemy 0, Player 1
@@ -137,8 +138,9 @@ static int adjustable_bar(void) {
     return on;
 }
 
-// The emotion bar track (rect_BarContent's parent) in screen pixels: the rect is in canvas units, scaled by the
-// canvas scale factor, around the transform's world position (screen space on an overlay canvas).
+// The emotion bar track (rect_BarContent's parent) as a screen rectangle: the track's local rect corners are taken to
+// world space and projected through the canvas camera (RectTransformUtility.WorldToScreenPoint, the canvas's own
+// projection - the canvas is not necessarily an overlay one, where world units would already be pixels).
 static int bar_rect(void *ui, float *left, float *bottom, float *right, float *top, int log) {
     void *canvas = field(ui, F_LEVELUPUI_CANVAS);
     void *content = field(ui, F_LEVELUPUI_BAR_CONTENT);
@@ -152,15 +154,17 @@ static int bar_rect(void *ui, float *left, float *bottom, float *right, float *t
         return 0;
     }
     dm_rect_t rc = FN(K_RECTTRANSFORM_GET_RECT, dm_rect_t, void *, const void *)(track, NULL);
-    dm_vec3_t pos = FN(K_TRANSFORM_GET_POSITION, dm_vec3_t, void *, const void *)(track, NULL);
-    float scale = FN(K_CANVAS_GET_SCALE_FACTOR, float, void *, const void *)(canvas, NULL);
-    if (log) LOG("[mod re-extraction] bar: track %p rect (%.1f,%.1f,%.1f,%.1f) pos (%.1f,%.1f) scale %.2f", track, rc.x, rc.y, rc.w, rc.h, pos.x, pos.y, scale);
-    if (rc.w <= 0.0f || rc.h <= 0.0f || scale <= 0.0f) return 0;
-    *left = pos.x + rc.x * scale;
-    *bottom = pos.y + rc.y * scale;
-    *right = *left + rc.w * scale;
-    *top = *bottom + rc.h * scale;
-    return 1;
+    void *cam = FN(K_CANVAS_GET_WORLD_CAMERA, void *, void *, const void *)(canvas, NULL);
+    dm_vec3_t lo = FN(K_TRANSFORM_TRANSFORM_POINT, dm_vec3_t, void *, dm_vec3_t, const void *)(track, (dm_vec3_t){ rc.x, rc.y, 0.0f }, NULL);
+    dm_vec3_t hi = FN(K_TRANSFORM_TRANSFORM_POINT, dm_vec3_t, void *, dm_vec3_t, const void *)(track, (dm_vec3_t){ rc.x + rc.w, rc.y + rc.h, 0.0f }, NULL);
+    dm_vec2_t a = FN(K_WORLD_TO_SCREEN, dm_vec2_t, void *, dm_vec3_t, const void *)(cam, lo, NULL);
+    dm_vec2_t b = FN(K_WORLD_TO_SCREEN, dm_vec2_t, void *, dm_vec3_t, const void *)(cam, hi, NULL);
+    *left = fminf(a.x, b.x);
+    *right = fmaxf(a.x, b.x);
+    *bottom = fminf(a.y, b.y);
+    *top = fmaxf(a.y, b.y);
+    if (log) LOG("[mod re-extraction] bar: track %p rect (%.1f,%.1f,%.1f,%.1f) cam %p screen %.0f..%.0f %.0f..%.0f", track, rc.x, rc.y, rc.w, rc.h, cam, *left, *right, *bottom, *top);
+    return *right > *left && *top > *bottom;
 }
 
 static void bar_apply(void *ui, float value) {
