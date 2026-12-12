@@ -68,6 +68,8 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_TC_ON_WAVE_START 0x1DA4EF0u
 #define K_TC_ON_ROUND_START 0x1DA51A0u
 #define K_TC_ON_ROUND_END_LAST 0x1DA50E0u
+#define K_BS_CHANGE_BLACK_SILENCE 0x1E8CE10u
+#define K_BS_CHANGE_FINAL_BINAH 0x1E8CF80u
 #define K_PASSIVE_ON_CREATED 0x1E803F0u
 #define K_PASSIVE_ON_UNIT_CREATED 0x1E7FB70u
 #define K_PASSIVE_ON_WAVE_START 0x1E7F950u
@@ -90,12 +92,14 @@ void dm_mod_gate_run(uint64_t *regs, int param, void (*fn)(uint64_t *, int));
 #define K_BATTLE_MANAGER_UI_SLOT 0x51D93E8u
 #define K_BATTLE_SCENE_ROOT_SLOT 0x51D93E0u
 #define K_ASSEMBLY_INSTANCE_SLOT 0x51D9850u
+#define K_BATTLE_SOUND_SLOT 0x51DF418u
 
 #define F_UNIT_UNIT_DATA 0x40
 #define F_UNIT_INDEX 0x48
 #define F_UNIT_GRADE 0x18
 #define F_UNITDATA_GRADE 0x3C
 #define F_MAP_SIZE 0x1C
+#define F_MAP_BGM 0x28
 #define F_UNIT_VIEW 0x50
 #define F_UNIT_FORMATION 0x98
 #define F_UNIT_MOVE_DETAIL 0xA8
@@ -1098,11 +1102,18 @@ static void phase_map_check(int phase) {
     FN(K_SET_MAP_INFO, void, void *, int, const void *)(model, map, NULL);
     if (special && scene) {
         void *name = FN(K_GET_MAP_INFO, void *, void *, const void *)(model, NULL);
-        if (name) FN(K_CHANGE_SPECIAL_MAP, int, void *, void *, int, int, const void *)(scene, name, 1, 1, NULL);
+        int ok = name ? FN(K_CHANGE_SPECIAL_MAP, int, void *, void *, int, int, const void *)(scene, name, 1, 1, NULL) : -1;
+        void *cur = field(scene, F_SCENE_CURRENT_MAP);
+        LOG("[mod finnal-battle] phase %d special map %d ok=%d current %p bgm %d", phase, map, ok, cur, cur ? list_count(field(cur, F_MAP_BGM)) : 0);
     } else if (sephirah && scene) {
         FN(K_CHANGE_SEPHIRAH_MAP, void, void *, int, int, const void *)(scene, s_current_floor, 1, NULL);
     }
-    if (phase == 10 || phase == 12 || phase == 13) *(int *)((uint8_t *)stage + F_STAGE_TYPE) = 1;  // StageType.Creature
+    if (phase == 10 || phase == 12 || phase == 13) {
+        *(int *)((uint8_t *)stage + F_STAGE_TYPE) = 1;  // StageType.Creature
+        void *sound = singleton_behavior(K_BATTLE_SOUND_SLOT);
+        if (sound && phase == 10) FN(K_BS_CHANGE_BLACK_SILENCE, void, void *, const void *)(sound, NULL);
+        else if (sound) FN(K_BS_CHANGE_FINAL_BINAH, void, void *, int, const void *)(sound, 0, NULL);
+    }
     if (phase == 5) crying_takeover();
     LOG("[mod finnal-battle] phase %d map %d", phase, map);
 }
