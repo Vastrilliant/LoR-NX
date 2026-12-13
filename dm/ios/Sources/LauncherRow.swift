@@ -85,6 +85,28 @@ struct ModTag: View {
     }
 }
 
+// A mod's info panel (mod.json launcher "info" / "warning"): Menlo lines on the settings' grey, the warning in red.
+// Shown at the top of a mod's settings page, or under its row when it has no settings of its own.
+struct ModInfoPanel: View {
+    let s: Setting
+
+    var body: some View {
+        if s.info != nil || s.warning != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array((s.info ?? "").components(separatedBy: "\n").filter { !$0.isEmpty }.enumerated()), id: \.offset) { item in
+                    Text(item.element).fixedSize(horizontal: false, vertical: true)
+                }
+                if let warning = s.warning {
+                    Text(warning).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(.custom("Menlo", size: 15))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 6)
+        }
+    }
+}
+
 // A mod with settings of its own, on the mods page: its switch, and a chevron that opens its settings page (ModSettingsPage). Tapping the switch only turns the mod on or off;
 // tapping anywhere else on the row (the chevron included) opens the page. A tap gesture, not a Button: the mod's note holds a link to the original mod, which must still open.
 // The chevron is drawn in the row's trailing inset, outside the layout, so the switch stays where the switches of the rows without settings are
@@ -146,7 +168,10 @@ struct ModsBrowserPage: View {
                         Text("No mods yet").foregroundStyle(.secondary)
                     } else {
                         ForEach(mods) { s in
-                            if m.modSettings(of: s).isEmpty { SettingRow(s: s, m: m) }
+                            if m.modSettings(of: s).isEmpty {
+                                SettingRow(s: s, m: m)
+                                ModInfoPanel(s: s)   // a mod without settings shows its note panel here
+                            }
                             else { ModEntryRow(s: s, m: m) { open(s.env) } }
                         }
                     }
@@ -168,26 +193,10 @@ struct ModSettingsPage: View {
 
     private var on: Bool { (m.values[mod.env] ?? mod.def) == mod.onValue }
 
-    @ViewBuilder private var infoPanel: some View {
-        if mod.info != nil || mod.warning != nil {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array((mod.info ?? "").components(separatedBy: "\n").filter { !$0.isEmpty }.enumerated()), id: \.offset) { item in
-                    Text(item.element).fixedSize(horizontal: false, vertical: true)
-                }
-                if let warning = mod.warning {
-                    Text(warning).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .font(.custom("Menlo", size: 15))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 6)
-        }
-    }
-
     var body: some View {
         List {
             if mod.info != nil || mod.warning != nil {
-                Section { infoPanel }   // its own section, above the settings, so it stands apart
+                Section { ModInfoPanel(s: mod) }   // its own section, above the settings, so it stands apart
             }
             Section {
                 ForEach(m.modSettings(of: mod)) { SettingRow(s: $0, m: m) }

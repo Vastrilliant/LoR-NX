@@ -7,6 +7,7 @@
     "category": "Cheats",
     "label": "Casual Mode",
     "order": 120,
+    "info": "To access, enable workshop receptions and use any book from any level, books from higher ranks yield stronger pages",
     "note": "Gives you unbalanced pages for easier progression. Original Mod by [TrojanSP3’s Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?l=malay&id=2886354360)"
   },
   "game": "Library of Ruina 1.0.3",
