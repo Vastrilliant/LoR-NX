@@ -6,7 +6,7 @@
     "env": "DM_MOD_COUNTERDICERETAIN",
     "category": "Quality of Life",
     "label": "Retain Counter Dice",
-    "note": "Counter Dices are kept and used against multiple attacks until it loses a clash, just like how it worked during Early Access. Original mod by [XDTM’s Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2787425839)"
+    "note": "Counter Dices are kept and used against multiple attacks until it loses a clash, just like how it worked during Early Access. Original Mod by [XDTM’s Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2787425839)"
   },
   "game": "Library of Ruina 1.0.3",
   "gates": [

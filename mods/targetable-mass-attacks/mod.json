@@ -6,7 +6,7 @@
     "env": "DM_MOD_TARGETABLEMASSATTACKS",
     "category": "Quality of Life",
     "label": "Targetable Mass Attacks",
-    "note": "Allows you to individually adjust sub-targets of Mass Attacks, activate by pressing R3 or ALT on a dice that’s using one. Original mod by [Cyaminthe’s Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2803192752)"
+    "note": "Allows you to individually adjust sub-targets of Mass Attacks, activate by pressing R3 or ALT on a dice that’s using one. Original Mod by [Cyaminthe’s Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=2803192752)"
   },
   "game": "Library of Ruina 1.0.3",
   "gates": [

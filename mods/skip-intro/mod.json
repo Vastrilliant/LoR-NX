@@ -6,7 +6,7 @@
     "env": "DM_MOD_SKIPINTRO",
     "category": "Quality of Life",
     "label": "Skip Intro",
-    "note": "Automatically skips the AMV on startup. In Touchscreen Mode, tapping the screen skips the auto-save notice before it. Original mod by trilliance"
+    "note": "Automatically skips the AMV on startup. In Touchscreen Mode, tapping the screen skips the auto-save notice before it."
   },
   "game": "Library of Ruina 1.0.3",
   "gates": [
