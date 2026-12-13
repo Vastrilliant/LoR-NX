@@ -10,19 +10,19 @@
   },
   "settings": [
     {
-      "env": "DM_MOD_FULLSCREEN_MATCH",
+      "env": "DM_MOD_FULLSCREEN_UI_FILL",
       "kind": "choice",
-      "label": "Canvas match",
-      "note": "Height widens the canvas to fill the screen (the game's 16:9 UI then spreads out); Width keeps the 16:9 layout and uses the extra space vertically.",
-      "default": "height",
+      "label": "Full-width UI",
+      "note": "Fill stretches a full-width UI panel to the screen (the game's 16:9 layout spreads out); 16:9 keeps the game's layout centred and leaves the sides to the background.",
+      "default": "1",
       "options": [
         [
-          "height",
-          "Height (fill the screen)"
+          "1",
+          "Fill the screen"
         ],
         [
-          "width",
-          "Width (keep the 16:9 layout)"
+          "0",
+          "Keep 16:9 centred"
         ]
       ]
     },

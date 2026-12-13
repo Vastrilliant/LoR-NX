@@ -438,14 +438,14 @@ static void calc_set(rec_t *r, int calc, int act, double x0, double x1, double y
     r->base[3] = (float)y1;
 }
 
-// DM_MOD_FULLSCREEN_MATCH=width: a canvas keeps the design's width and takes the extra space vertically, instead of
-// matching the height (which widens the canvas and spreads every edge-anchored element of the game's 16:9 UI).
-static int match_width(void) {
+// DM_MOD_FULLSCREEN_UI_FILL=0: a full-width UI panel keeps the design's 16:9 layout, centred (pad..size-pad), instead
+// of being stretched to the screen's edges - which re-spreads every element inside the game's 16:9 UI.
+static int ui_fill(void) {
     static int on = -1;
     if (on < 0) {
-        const char *v = getenv("DM_MOD_FULLSCREEN_MATCH");
-        on = v && !strcmp(v, "width");
-        LOG("[mod fullscreen-mode] canvas match: %s (DM_MOD_FULLSCREEN_MATCH=%s)", on ? "width" : "height", v ? v : "unset");
+        const char *v = getenv("DM_MOD_FULLSCREEN_UI_FILL");
+        on = !(v && !strcmp(v, "0"));
+        LOG("[mod fullscreen-mode] full-width UI: %s (DM_MOD_FULLSCREEN_UI_FILL=%s)", on ? "fill" : "16:9 centred", v ? v : "unset");
     }
     return on;
 }
@@ -461,6 +461,11 @@ static int classify(double d0, double d1, const cv_t *cv, int art, double *t0, d
             *t0 = wc / 2.0 + (d0 - mid) * f;
             *t1 = wc / 2.0 + (d1 - mid) * f;
             return ACT_COVER;
+        }
+        if (!ui_fill()) {   // keep the game's 16:9 layout, centred: the sides stay to the background
+            *t0 = pad;
+            *t1 = wc - pad;
+            return pad == 0.0 ? ACT_STRETCH : ACT_CENTER;
         }
         *t0 = ml;
         *t1 = wc - mr;   // a design that bleeds past the reference keeps its overhang instead of being clamped to the screen
@@ -1802,7 +1807,7 @@ static void sweep_ui(void) {
         }
         float *ref = (float *)(p + F_SCALER_REFERENCE);
         double ref_aspect = ref[0] > 0.0f && ref[1] > 0.0f ? (double)ref[0] / ref[1] : K_DESIGN_ASPECT;
-        float want = match_width() ? 0.0f : (aspect >= ref_aspect ? 1.0f : 0.0f);
+        float want = aspect >= ref_aspect ? 1.0f : 0.0f;
         int mm = *(int *)(p + F_SCALER_MATCH_MODE);
         float match = *(float *)(p + F_SCALER_MATCH);
         int scaler_changed = 0;
