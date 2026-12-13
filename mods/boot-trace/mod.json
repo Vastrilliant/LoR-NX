@@ -7,7 +7,7 @@
     "category": "Debugging",
     "label": "Boot Trace",
     "note": "Writes the progress of the startup loading screen to log.txt. Mod for debugging purposes only.",
-    "default": "1"
+    "default": "0"
   },
   "game": "Library of Ruina 1.0.3",
   "gates": [
