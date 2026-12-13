@@ -1,4 +1,4 @@
-// Shader library download for the setup screen: fetch nxnative-shaders.zip from the "shaders" release of the repository the app was built from (DmRepo.h), unpack its msl/ folder (the README beside it is dropped) and move
+// Shader library download for the setup screen: fetch nxnative-shaders.7z from the "shaders" release of the repository the app was built from (DmRepo.h), unpack its msl/ folder (the README beside it is dropped) and move
 // that folder to Documents/msl, replacing the one there. main.m (msl_locate) then decides whether the set is the right one for this build.
 // The release's zip is written with `zip -0` (stored, .github/workflows/build.yml), but entries that are deflated are read as well. Zip64 archives are not (the asset stays under 2 GiB).
 #import "ShaderDownload.h"
@@ -9,7 +9,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 
-static NSURL *shaders_url(void) { return dm_repo_url(@"releases/download/shaders/nxnative-shaders.zip"); }   // the shaders release of the repository this app was built from (DmRepo.h), not a fixed one: a fork downloads its own release
+static NSURL *shaders_url(void) { return dm_repo_url(@"releases/download/shaders/nxnative-shaders.7z"); }   // the shaders release of the repository this app was built from (DmRepo.h), not a fixed one: a fork downloads its own release
 static NSString *const kErrorDomain = @"DmShaderDownload";
 static volatile int g_cancel;   // set by dm_shader_download_cancel, read by the unpacking loops
 
@@ -638,8 +638,8 @@ static DmShaderDownloader *g_downloader;
 - (void)URLSession:(NSURLSession *)s downloadTask:(NSURLSessionDownloadTask *)t didFinishDownloadingToURL:(NSURL *)location {
     (void)s;
     NSInteger code = [t.response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)t.response).statusCode : 0;
-    if (code != 200) { [self finish:shader_error(code == 404 ? @"The shader libraries were not found in the repository's latest release." : [NSString stringWithFormat:@"The server answered with status %ld.", (long)code])]; return; }
-    NSString *zip = [self.doc stringByAppendingPathComponent:@"msl.download.zip"];   // the temporary file goes away when this method returns: move it out now
+    if (code != 200) { [self finish:shader_error(code == 404 ? @"The shader libraries were not found in the repository's shaders release." : [NSString stringWithFormat:@"The server answered with status %ld.", (long)code])]; return; }
+    NSString *zip = [self.doc stringByAppendingPathComponent:@"msl.download.archive"];   // the temporary file goes away when this method returns: move it out now
     NSFileManager *fm = NSFileManager.defaultManager; NSError *err = nil;
     [fm removeItemAtPath:zip error:nil];
     if (![fm moveItemAtURL:location toURL:[NSURL fileURLWithPath:zip] error:&err]) { [self finish:err]; return; }
