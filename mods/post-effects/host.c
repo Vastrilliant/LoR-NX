@@ -11,7 +11,7 @@
 //                 found on that camera): when it is a PostProcessingBehaviour (v1 stack), the camera's bit is set in DM_POSTFX_COMBAT_MASK (default 24: _characterCam and _effectCam; 16 is _effectCam alone, 25 adds _bgCamTransform, 31 is all five) and, with DM_POSTFX_V1=0, its bloom model is on (a behaviour with nothing to draw only costs a full-screen pass), w1 becomes 1, so the game's reset leaves the combat bloom behaviours enabled
 //                 and bloom_pre then sets their bloom to DM_POSTFX_COMBAT_INTENSITY (0.05) and DM_POSTFX_COMBAT_THRESHOLD (0.6): the game's own threshold of 1.1 on these cameras cannot be exceeded without HDR, so no combat bloom shows with it;
 //                 DM_POSTFX_COMBAT=0 turns this off; each behaviour it sees is remembered for combat_post
-//   combat_post   BattleCamManager.ResetCamSetting, the ldp x20,x19 before its return (x19 = the manager): every behaviour combat_keep remembered that is still disabled is switched on, so the combat bloom does not depend on the argument write alone; with DM_POSTFX_COMBAT_HDR=1 (default) it also sets Camera.allowHDR on the manager's _mainCam, _characterCam and _effectCam that DM_POSTFX_COMBAT_MASK selects (bits 4, 8, 16), logs each as `combat hdr: ... allowHDR a -> b`, and when all of them read back true the combat bloom keeps the game's own threshold and intensity
+//   combat_post   BattleCamManager.ResetCamSetting, the ldp x20,x19 before its return (x19 = the manager): every behaviour combat_keep remembered that is still disabled is switched on, so the combat bloom does not depend on the argument write alone; with bloom on (DM_POSTFX_BLOOM, the only case where HDR matters) it also sets Camera.allowHDR on the manager's _mainCam, _characterCam and _effectCam that DM_POSTFX_COMBAT_MASK selects (bits 4, 8, 16), logs each as `combat hdr: ... allowHDR a -> b`, and when all of them read back true the combat bloom keeps the game's own threshold and intensity
 //   ui_platform   the `cmp w8, #4` of the five `PlatformManager.PlatformType == NintentoSwitch` checks that keep the menu bloom off (param 0 UIController.CallUIPhase, 1 CallUIPhaseAsynchronous, 2 SetBloomeIntensity, 3 SetBloomThreshold, 4 SetBloomSoftKnee):
 //                 w8 = the platform type; a 4 becomes 2 so the game fetches the Bloom of its UI PostProcessVolume (UIController.pp_bloom, never fetched on Switch) and sets its intensity, threshold and soft knee per UI phase as on PC;
 //                 DM_POSTFX_UI=0 turns this off
@@ -159,7 +159,6 @@ static int mod_enabled(void) {
             const char *iv = getenv("DM_POSTFX_COMBAT_INTENSITY");
             s_combat_intensity_set = iv && iv[0];
         }
-        s_combat_hdr = env_float("DM_POSTFX_COMBAT_HDR", 1) != 0;
         s_combat_threshold = env_float("DM_POSTFX_COMBAT_THRESHOLD", s_combat_threshold);
         s_v2_intensity = env_float("DM_POSTFX_V2_INTENSITY", s_v2_intensity);
         s_v2_threshold = env_float("DM_POSTFX_V2_THRESHOLD", s_v2_threshold);
@@ -177,6 +176,7 @@ static int mod_enabled(void) {
         s_cam_on = env_float("DM_POSTFX_CAMBLUR", 1) != 0;
         s_dof_on = env_float("DM_POSTFX_DOF", 1) != 0;
         s_bloom_on = env_float("DM_POSTFX_BLOOM", 1) != 0;
+        s_combat_hdr = s_bloom_on;   // HDR is what makes combat bloom possible at all, so it follows bloom
         if (!s_bloom_on) s_v1_on = s_story_on = s_ui_on = 0;
         s_combat_pc = env_float("DM_POSTFX_COMBAT_PC", 1) != 0;
         s_combat_max_threshold = env_float("DM_POSTFX_COMBAT_MAXTHRESHOLD", s_combat_max_threshold);
