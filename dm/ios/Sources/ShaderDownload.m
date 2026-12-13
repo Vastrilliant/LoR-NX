@@ -120,8 +120,8 @@ static NSError *zip_extract(int fd, DmZipEntry *z, NSString *dst, uint64_t *done
 // The header format follows the 7z specification: numbers are 7z's own encoding (the first byte's high bits count the
 // extra bytes), the header is an optional encoded stream, then the main streams and the file names (UTF-16).
 #define K7_MAX_FOLDERS 8
-#define K7_MAX_STREAMS 4096
-#define K7_MAX_FILES 4096
+#define K7_MAX_STREAMS 65536
+#define K7_MAX_FILES 65536
 #define K7_NAME_MAX 512
 #define K7_HEADER_MAX (64u << 20)
 
@@ -136,8 +136,8 @@ typedef struct {
     uint64_t sub_size[K7_MAX_STREAMS];
     int nsub_total;
 } si7_t;
-typedef struct { char name[K7_NAME_MAX]; int dir; uint64_t size; } fi7_t;
-typedef struct { si7_t main; fi7_t files[K7_MAX_FILES]; int nfiles, ndata; uint64_t total; } h7_t;
+typedef struct { uint32_t noff; uint16_t nlen; uint8_t dir; uint64_t size; } fi7_t;   // the name is nlen UTF-16 units at header + noff
+typedef struct { si7_t main; fi7_t files[K7_MAX_FILES]; int nfiles, ndata; uint64_t total; uint8_t *header; } h7_t;
 
 static int r7_read(r7_t *r, void *out, size_t n) { if (r->at + n > r->len) return 0; memcpy(out, r->b + r->at, n); r->at += n; return 1; }
 static int r7_byte(r7_t *r, uint8_t *v) { return r7_read(r, v, 1); }
@@ -346,15 +346,9 @@ static int h7_parse(h7_ctx_t *ctx, const uint8_t sig[32], h7_t *h) {
                         while (r.at + 1 < end && idx < h->nfiles) {
                             size_t start = r.at, j = r.at;
                             while (j + 1 < end && !(r.b[j] == 0 && r.b[j + 1] == 0)) j += 2;
-                            size_t units = (j - start) / 2, k = 0;
-                            for (size_t u = 0; u < units && k + 3 < K7_NAME_MAX; u++) {
-                                uint16_t ch;
-                                memcpy(&ch, r.b + start + 2 * u, 2);
-                                if (ch < 0x80) h->files[idx].name[k++] = (char)ch;
-                                else if (ch < 0x800) { h->files[idx].name[k++] = (char)(0xc0 | (ch >> 6)); h->files[idx].name[k++] = (char)(0x80 | (ch & 0x3f)); }
-                                else { h->files[idx].name[k++] = (char)(0xe0 | (ch >> 12)); h->files[idx].name[k++] = (char)(0x80 | ((ch >> 6) & 0x3f)); h->files[idx].name[k++] = (char)(0x80 | (ch & 0x3f)); }
-                            }
-                            h->files[idx].name[k] = 0;
+                            size_t units = (j - start) / 2;
+                            h->files[idx].noff = (uint32_t)start;   // into the header buffer, kept in h->header
+                            h->files[idx].nlen = units > 0xfffe ? 0xfffe : (uint16_t)units;
                             idx++;
                             r.at = j + 2;
                         }
@@ -380,8 +374,13 @@ static int h7_parse(h7_ctx_t *ctx, const uint8_t sig[32], h7_t *h) {
         }
     }
 out:
-    free(decoded);
-    free(next);
+    if (result) {
+        h->header = decoded ? decoded : next;   // the file names point into it
+        if (decoded) free(next);
+    } else {
+        free(decoded);
+        free(next);
+    }
     return result;
 }
 
@@ -492,8 +491,18 @@ static int filesink_next(filesink_t *f) {
         if (e->dir) continue;
         f->left = e->size;
         f->fd = -1;
-        if (strncmp(e->name, "msl/", 4) == 0) {
-            NSString *rel = [NSString stringWithUTF8String:e->name + 4];
+        char nm[K7_NAME_MAX];
+        size_t k = 0;
+        int ascii = 1;
+        for (int u = 0; u < e->nlen && k + 1 < sizeof nm; u++) {
+            uint16_t ch;
+            memcpy(&ch, f->h->header + e->noff + 2 * (size_t)u, 2);
+            if (ch >= 0x80) { ascii = 0; break; }
+            nm[k++] = (char)ch;
+        }
+        nm[k] = 0;
+        if (ascii && k > 4 && !strncmp(nm, "msl/", 4)) {
+            NSString *rel = [NSString stringWithUTF8String:nm + 4];
             NSString *dst = [f->stage stringByAppendingPathComponent:rel];
             [[NSFileManager defaultManager] createDirectoryAtPath:dst.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
             f->fd = open(dst.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC, 0644);
