@@ -6,6 +6,9 @@
     "env": "DM_MOD_FULLSCREEN",
     "category": "Graphics",
     "label": "Fullscreen Mode",
+    "tag": "EXPERIMENTAL",
+    "tag_color": "orange",
+    "warning": "WARNING: This mod is in its testing phase and it's UNFINISHED.",
     "note": "Makes the game render at true fullscreen without stretching. Based off of Bat'ko Makhno's Resolution Fix Steam Workshop mod"
   },
   "settings": [
