@@ -1,7 +1,7 @@
-// Update check. The release workflow (.github/workflows/build.yml) tags a release nxnative-v<VERSION>-<run number>; the app knows VERSION (NXVersion) and the run number (DMBuildNumber)
-// from Info.plist, so the latest release is newer when its version is higher, or the same version with a higher build number. A build without a run number (a local one) never counts
+// Update check. The release workflow (.github/workflows/build.yml) tags a release with the version alone (1.2.3), and a separate "shaders" release holds the shader libraries; the app knows VERSION (NXVersion) and the build number (DMBuildNumber)
+// from Info.plist, so the latest release is newer when its version is higher. A build without a run number (a local one) never counts
 // an equal version as outdated. Pre-release suffixes of a version are ignored in the comparison. The repository comes from DmRepo.h, so a fork checks its own releases.
-// GitHub's "latest" is the newest published release that is not a draft or a pre-release, which is also the one the shader download uses.
+// GitHub's "latest" is the newest published release that is not a draft or a pre-release (the shaders release is created with --latest=false).
 #import "UpdateCheck.h"
 #import "DmRepo.h"
 #include <stdio.h>

@@ -26,7 +26,12 @@ on:
         required: false
         type: string
       release:
-        description: "upload to releases"
+        description: "upload the .ipa to releases"
+        required: true
+        default: false
+        type: boolean
+      release_shaders:
+        description: "upload the shaders to the shaders release"
         required: true
         default: false
         type: boolean
@@ -48,7 +53,7 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
   UPLOAD_URL: ${{ secrets.UPLOAD_URL }}
   DM_REPOSITORY: ${{ github.repository }}   # the app downloads its shaders from, and checks for updates in, the repository that built it (a fork's own releases)
-  DM_BUILD_NUMBER: ${{ github.run_number }}   # the release tag's suffix (nxnative-v<version>-<run number>), compared by the update check
+  DM_BUILD_NUMBER: ${{ github.run_number }}   # the app's build number, compared by the update check; the release tag is the version alone
   ASTCENC_TAG: "5.7.0"
   ASTCENC_COMMIT: baff485b0ff36d2f95d28961605106502c653966
 
@@ -349,7 +354,7 @@ jobs:
       - name: Package output
         env:
           PASS: ${{ secrets.IPA_PASSPHRASE }}
-          RELEASE: ${{ inputs.release }}
+          RELEASE_SHADERS: ${{ inputs.release_shaders }}
           UPLOAD_ROMFS: ${{ inputs.upload_romfs }}
         run: |
           set -eo pipefail
@@ -366,7 +371,7 @@ jobs:
           mkdir -p "$stage_sh"
           cp -Rc "$SHADERS" "$stage_sh/msl" 2>/dev/null || cp -R "$SHADERS" "$stage_sh/msl"
           cp .github/assets/shaders-README.txt "$stage_sh/README.txt"
-          if [ "$RELEASE" = "true" ]; then
+          if [ "$RELEASE_SHADERS" = "true" ]; then
             (cd "$stage_sh" && zip -9 -r -X -q "$out/nxnative-shaders.zip" msl README.txt)
             echo "SHADER_OUT=$out/nxnative-shaders.zip" >> "$GITHUB_ENV"
           else
@@ -418,7 +423,7 @@ jobs:
         run: |
           set -eo pipefail
           command -v gh >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install gh
-          files=("$IPA_OUT" "$SHADER_OUT")
+          files=("$IPA_OUT")
           for f in "${files[@]}"; do
             size=$(stat -f %z "$f")
             if [ "$size" -ge 2147483648 ]; then
@@ -426,12 +431,41 @@ jobs:
               exit 1
             fi
           done
-          tag="nxnative-v${LOR_VERSION}-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" "${files[@]}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "LoR NX v${LOR_VERSION} (build ${GITHUB_RUN_NUMBER})"
+          tag="${LOR_VERSION}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" "${files[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "LoR NX v${LOR_VERSION} (build ${GITHUB_RUN_NUMBER})"
+          fi
           echo "Release: $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish shaders release
+        if: ${{ success() && inputs.release_shaders }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          command -v gh >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install gh
+          size=$(stat -f %z "$SHADER_OUT")
+          if [ "$size" -ge 2147483648 ]; then
+            echo "::error::$(basename "$SHADER_OUT") is $size bytes; a release asset has to be under 2 GiB"
+            exit 1
+          fi
+          tag=shaders
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$SHADER_OUT" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" "$SHADER_OUT" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "nxnative-shaders" \
+              --notes "" \
+              --latest=false
+          fi
+          echo "Shaders release: $tag" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Logs on failure
         if: failure()
