@@ -1,7 +1,7 @@
 {
   "id": "no-limits",
   "title": "No Limits (Library of Ruina)",
-  "description": "Port of xPCIXx's No Limits (NexusMods 14): the card equip limits are raised (BookModel.GetLimit and DiceCardXmlInfo.GetCardLimit return 100000, GetFloorLimit returns 99, as exefs patches) and every entry of the equip drop box table has its remain and max set to 99 (a host callback on one observation gate). For Library of Ruina 1.0.3.",
+  "description": "Port of xPCIXx's No Limits (NexusMods 14): the card equip limits are raised (BookModel.GetLimit and DiceCardXmlInfo.GetCardLimit return 100000, DiceCardXmlInfo.get_Limit (the per-card deck limit) returns 100000, GetFloorLimit returns 99, as exefs patches) and every entry of the equip drop box table has its remain and max set to 99 (a host callback on one observation gate). For Library of Ruina 1.0.3.",
   "launcher": {
     "env": "DM_MOD_NOLIMITS",
     "category": "Cheats",
@@ -19,7 +19,10 @@
       "0x233aa40": "71000c1f",
       "0x233aa44": "52800068",
       "0x233aa48": "1a9f1500",
-      "0x233aa60": "528001e0"
+      "0x233aa60": "528001e0",
+      "0x233aa20": "b9403808",
+      "0x233aa24": "71000c1f",
+      "0x233aa28": "52800068"
     }
   },
   "gates": [
