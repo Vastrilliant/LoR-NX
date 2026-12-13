@@ -1498,7 +1498,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
                 vec2 epv = FN(K_RT_GET_PIVOT, vec2, void *, const void *)(tf, NULL);
                 vec3 els = FN(K_TRANSFORM_GET_LOCALSCALE, vec3, void *, const void *)(tf, NULL);
                 watch_lines++;
-                LOG("[mod fullscreen-mode] WATCH^0 \"%s\" world %.1f,%.1f pivot %.2f,%.2f localScale %.2f,%.2f", name, ewp.x, ewp.y, epv.x, epv.y, els.x, els.y);
+                LOG("[mod fullscreen-mode] WATCH^0 %p \"%s\" world %.1f,%.1f pivot %.2f,%.2f localScale %.2f,%.2f", tf, name, ewp.x, ewp.y, epv.x, epv.y, els.x, els.y);
                 void *up_tf = FN(K_TRANSFORM_GET_PARENT, void *, void *, const void *)(tf, NULL);
                 for (int up = 1; up_tf && up <= 6; up++) {
                     vec3 wp = FN(K_TRANSFORM_GET_POSITION, vec3, void *, const void *)(up_tf, NULL);
