@@ -304,8 +304,8 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under 
 | Rotation (iPhone and iPad) | `DM_ROTATION` | `auto` as the device turns, `landscape`, `portrait` |
 | Frame-rate counter | `DM_SHOW_FPS` | `1`, `0` |
 | Touch feedback | `DM_TOUCH_HAPTICS` | `1`, `0` |
-| Touchscreen Mode | `DM_TOUCHSCREEN` | `1`, `0` |
-| Pointer Mode | `DM_POINTER_MODE` | `trackpad`, `touch` |
+| Controller Mode | `DM_TOUCHSCREEN` | `0` (on), `1` (off) |
+| Pointer Mode | `DM_POINTER_MODE` | `touch`, `trackpad` |
 | Cursor sensitivity | `DM_TRACKPAD_SPEED` | `0.5` to `3.0` |
 | Hold to confirm + button | `DM_HOLD_PLUS` | `1`, `0` |
 | Dedicated B button | `DM_DEDICATED_B` | `1`, `0` |
