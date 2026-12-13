@@ -178,6 +178,30 @@ enum { ACT_SKIP, ACT_LEFT, ACT_RIGHT, ACT_CENTER, ACT_STRETCH, ACT_COVER, ACT_TH
 
 static const char *const k_act_name[ACT_COUNT] = {"outside the design area, only your nudge applies", "left", "right", "centre", "stretch", "expanded to cover", "container, your nudge moves everything inside", "scaled, left alone"};
 
+// DM_MOD_FULLSCREEN_DISABLE=stretch,expand,...: turn individual actions off to bisect a bad layout. A disabled action
+// leaves the element where it is and still walks into it (as a container), so its children are laid out as before.
+static int action_disabled(int act) {
+    static int mask = -1;
+    if (mask < 0) {
+        mask = 0;
+        const char *v = getenv("DM_MOD_FULLSCREEN_DISABLE");
+        static const char *const names[ACT_COUNT] = {"skip", "left", "right", "centre", "stretch", "expand", "thru", "scaled"};
+        for (const char *w = v; w && *w; ) {
+            const char *end = strchr(w, ',');
+            size_t len = end ? (size_t)(end - w) : strlen(w);
+            char part[32];
+            if (len >= sizeof part) len = sizeof part - 1;
+            memcpy(part, w, len);
+            part[len] = 0;
+            for (int i = 0; i < ACT_COUNT; i++)
+                if (!strcmp(part, names[i]) || (i == ACT_CENTER && !strcmp(part, "center"))) mask |= 1 << i;
+            w = end ? end + 1 : NULL;
+        }
+        if (v) LOG("[mod fullscreen-mode] disabled actions %#x (DM_MOD_FULLSCREEN_DISABLE=%s)", mask, v);
+    }
+    return act >= 0 && act < ACT_COUNT && (mask & (1 << act)) != 0;
+}
+
 static uint8_t *s_main;
 static int g_state, g_frame, g_next_check = K_WARMUP_FRAMES, g_attempts, g_applied, g_next_ui, g_type_tries, g_log_lines, g_ui_level = -1;
 static int s_resweep_at = -1;   // the canvas whose scaler changed last: the next sweep starts there
@@ -1396,6 +1420,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
         double vlo = fmin(va, vb), vhi = fmax(va, vb);
         int sact = ov && ov->mode != OV_AUTO ? ov_apply(ov->mode, vlo, vhi, cv, &x0, &x1) : classify(vlo, vhi, cv, 0, &x0, &x1);
         double a0s = 0.0, a1s = 0.0;
+        if (action_disabled(sact)) { g_act[ACT_SCALED]++; return; }   // bisect: leave the scaled element alone
         if (sact == ACT_STRETCH || sact == ACT_COVER) fell = 1;
         else {
             int mv = sact == ACT_LEFT || sact == ACT_RIGHT || sact == ACT_CENTER;
@@ -1481,6 +1506,7 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
     }
     double ux = ov ? ov->dx : 0.0, uy = ov ? ov->dy : 0.0;
     int shifted = ov || pp->ushx != 0.0 || pp->ushy != 0.0;
+    if (act != ACT_SKIP && act != ACT_THRU && action_disabled(act)) act = ACT_THRU;   // bisect: leave it, still walk in
     int deep = act == ACT_STRETCH || act == ACT_THRU;
     int block = act == ACT_SKIP || !deep || opaque(tf);
     int own = act != ACT_SKIP && act != ACT_THRU;
