@@ -10,6 +10,23 @@
   },
   "settings": [
     {
+      "env": "DM_MOD_FULLSCREEN_MATCH",
+      "kind": "choice",
+      "label": "Canvas match",
+      "note": "Height widens the canvas to fill the screen (the game's 16:9 UI then spreads out); Width keeps the 16:9 layout and uses the extra space vertically.",
+      "default": "height",
+      "options": [
+        [
+          "height",
+          "Height (fill the screen)"
+        ],
+        [
+          "width",
+          "Width (keep the 16:9 layout)"
+        ]
+      ]
+    },
+    {
       "env": "DM_MOD_FULLSCREEN_IGNORE_BUILTIN",
       "kind": "toggle",
       "on": "1",

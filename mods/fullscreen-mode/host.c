@@ -438,6 +438,18 @@ static void calc_set(rec_t *r, int calc, int act, double x0, double x1, double y
     r->base[3] = (float)y1;
 }
 
+// DM_MOD_FULLSCREEN_MATCH=width: a canvas keeps the design's width and takes the extra space vertically, instead of
+// matching the height (which widens the canvas and spreads every edge-anchored element of the game's 16:9 UI).
+static int match_width(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *v = getenv("DM_MOD_FULLSCREEN_MATCH");
+        on = v && !strcmp(v, "width");
+        LOG("[mod fullscreen-mode] canvas match: %s (DM_MOD_FULLSCREEN_MATCH=%s)", on ? "width" : "height", v ? v : "unset");
+    }
+    return on;
+}
+
 static int classify(double d0, double d1, const cv_t *cv, int art, double *t0, double *t1) {
     double dw = cv->design, wc = cv->size, pad = (wc - dw) / 2.0, mid = dw / 2.0;
     double w = d1 - d0, ml = d0, mr = dw - d1;
@@ -1790,7 +1802,7 @@ static void sweep_ui(void) {
         }
         float *ref = (float *)(p + F_SCALER_REFERENCE);
         double ref_aspect = ref[0] > 0.0f && ref[1] > 0.0f ? (double)ref[0] / ref[1] : K_DESIGN_ASPECT;
-        float want = aspect >= ref_aspect ? 1.0f : 0.0f;
+        float want = match_width() ? 0.0f : (aspect >= ref_aspect ? 1.0f : 0.0f);
         int mm = *(int *)(p + F_SCALER_MATCH_MODE);
         float match = *(float *)(p + F_SCALER_MATCH);
         int scaler_changed = 0;
