@@ -1492,6 +1492,13 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
             // A child's check is local to its parent: an ancestor placed wrong keeps every descendant at its own
             // target while the group is displaced. Log the chain (position and scale) for the named element.
             if (from_name && watch_lines < 800) {
+                // The element's own world transform, pivot and scale: a changed pivot or scale moves the picture
+                // without touching the anchors and offsets the placement reads.
+                vec3 ewp = FN(K_TRANSFORM_GET_POSITION, vec3, void *, const void *)(tf, NULL);
+                vec2 epv = FN(K_RT_GET_PIVOT, vec2, void *, const void *)(tf, NULL);
+                vec3 els = FN(K_TRANSFORM_GET_LOCALSCALE, vec3, void *, const void *)(tf, NULL);
+                watch_lines++;
+                LOG("[mod fullscreen-mode] WATCH^0 \"%s\" world %.1f,%.1f pivot %.2f,%.2f localScale %.2f,%.2f", name, ewp.x, ewp.y, epv.x, epv.y, els.x, els.y);
                 void *up_tf = FN(K_TRANSFORM_GET_PARENT, void *, void *, const void *)(tf, NULL);
                 for (int up = 1; up_tf && up <= 6; up++) {
                     vec3 wp = FN(K_TRANSFORM_GET_POSITION, vec3, void *, const void *)(up_tf, NULL);
