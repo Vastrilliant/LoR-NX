@@ -168,10 +168,8 @@ struct ModsBrowserPage: View {
                         Text("No mods yet").foregroundStyle(.secondary)
                     } else {
                         ForEach(mods) { s in
-                            if m.modSettings(of: s).isEmpty {
-                                SettingRow(s: s, m: m)
-                                ModInfoPanel(s: s)   // a mod without settings shows its note panel here
-                            }
+                            // a mod with settings, or with an info panel, opens a page; the rest are a switch
+                            if m.modSettings(of: s).isEmpty && s.info == nil && s.warning == nil { SettingRow(s: s, m: m) }
                             else { ModEntryRow(s: s, m: m) { open(s.env) } }
                         }
                     }
@@ -198,10 +196,12 @@ struct ModSettingsPage: View {
             if mod.info != nil || mod.warning != nil {
                 Section { ModInfoPanel(s: mod) }   // its own section, above the settings, so it stands apart
             }
-            Section {
-                ForEach(m.modSettings(of: mod)) { SettingRow(s: $0, m: m) }
-            } footer: {
-                if !on { Text("\(mod.label) is off. These settings apply once you turn it on.") }
+            if !m.modSettings(of: mod).isEmpty {
+                Section {
+                    ForEach(m.modSettings(of: mod)) { SettingRow(s: $0, m: m) }
+                } footer: {
+                    if !on { Text("\(mod.label) is off. These settings apply once you turn it on.") }
+                }
             }
         }
         .listStyle(.insetGrouped)
