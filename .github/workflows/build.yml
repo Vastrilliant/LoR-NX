@@ -372,8 +372,9 @@ jobs:
           cp -Rc "$SHADERS" "$stage_sh/msl" 2>/dev/null || cp -R "$SHADERS" "$stage_sh/msl"
           cp .github/assets/shaders-README.txt "$stage_sh/README.txt"
           if [ "$RELEASE_SHADERS" = "true" ]; then
-            (cd "$stage_sh" && zip -9 -r -X -q "$out/nxnative-shaders.zip" msl README.txt)
-            echo "SHADER_OUT=$out/nxnative-shaders.zip" >> "$GITHUB_ENV"
+            # LZMA, maximum compression, one solid block and a stored header (the app's own 7z reader decodes exactly that)
+            (cd "$stage_sh" && 7zz a -t7z -m0=lzma -mx=9 -mfb=273 -md=64m -ms=on -mmt=1 -mhc=off -bso0 -bsp0 "$out/nxnative-shaders.7z" msl README.txt)
+            echo "SHADER_OUT=$out/nxnative-shaders.7z" >> "$GITHUB_ENV"
           else
             echo "SHADER_OUT=$stage_sh" >> "$GITHUB_ENV"
           fi
