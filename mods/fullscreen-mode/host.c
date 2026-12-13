@@ -1481,7 +1481,16 @@ static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
         if (watching_depth >= 0) match = 1;
         else {
             ascii_name(tf, name, sizeof name);
-            match = strstr(name, watch) != NULL;
+            for (const char *w = watch; w && *w && !match; ) {   // comma-separated names
+                const char *end = strchr(w, ',');
+                size_t len = end ? (size_t)(end - w) : strlen(w);
+                char part[64];
+                if (len >= sizeof part) len = sizeof part - 1;
+                memcpy(part, w, len);
+                part[len] = 0;
+                if (len && strstr(name, part)) match = 1;
+                w = end ? end + 1 : NULL;
+            }
             if (match) { watching_depth = depth; from_name = 1; }   // its subtree follows, until the walk leaves this depth
         }
         if (match) {
