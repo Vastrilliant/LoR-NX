@@ -1286,9 +1286,47 @@ static int grp_resolve(const cv_t *cv, par_t *pp) {
     return pp->grp;
 }
 
+// DM_MOD_FULLSCREEN_MOVED=1: watch every element's world position and log only the ones that move afterwards
+// (a small table keyed by object address). This names what actually displaces, without a name filter or a guess.
+#define MOVE_CAP 4096
+
+static int moved_mode(void) {
+    static int on = -1;
+    if (on < 0) { const char *v = getenv("DM_MOD_FULLSCREEN_MOVED"); on = v && v[0] == '1'; }
+    return on;
+}
+
+typedef struct { void *obj; float x, y; } move_t;
+static move_t s_mv[MOVE_CAP];
+static int s_mv_logged;
+
+static void move_note(void *obj, float x, float y) {
+    uint32_t h = (uint32_t)(((uintptr_t)obj >> 4) * 2654435761u);
+    for (uint32_t i = 0; i < MOVE_CAP; i++) {
+        move_t *m = &s_mv[(h + i) % MOVE_CAP];
+        if (!m->obj) { m->obj = obj; m->x = x; m->y = y; return; }
+        if (m->obj != obj) continue;
+        if (fabsf(m->x - x) > 0.5f || fabsf(m->y - y) > 0.5f) {
+            if (s_mv_logged < 400) {
+                s_mv_logged++;
+                char name[48];
+                ascii_name(obj, name, sizeof name);
+                LOG("[mod fullscreen-mode] MOVED \"%s\" %p (%.1f,%.1f) -> (%.1f,%.1f)", name, obj, m->x, m->y, x, y);
+            }
+            m->x = x;
+            m->y = y;
+        }
+        return;
+    }
+}
+
 static void process_node(void *tf, const cv_t *cv, par_t *pp, int depth) {
     if (g_budget <= 0) { g_starved = 1; return; }
     g_budget--;
+    if (moved_mode()) {
+        vec3 wp = FN(K_TRANSFORM_GET_POSITION, vec3, void *, const void *)(tf, NULL);
+        move_note(tf, wp.x, wp.y);
+    }
     int ax = cv->ax, ay = 1 - ax;
     double s = lossy_scale(tf, ax);
     double srel = cv->cscale > 1e-6 && pp->kp > 1e-6 ? s / cv->cscale / pp->kp : 1.0;
